@@ -3,7 +3,7 @@
   const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
-  const STUN = [{ urls: "stun:stun.l.google.com:19302" }];
+  const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
   let socket, ownId, peer, channel, remoteId, pendingResolve, incomingResolve;
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
@@ -42,7 +42,7 @@
   }
   function setupPeer(to, initiator) {
     remoteId = to;
-    peer = new RTCPeerConnection({ iceServers: STUN });
+    peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     peer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to: remoteId, candidate: e.candidate }); };
     peer.onconnectionstatechange = () => emit("connection", { state: peer.connectionState });
     peer.ondatachannel = e => attachChannel(e.channel);
@@ -74,6 +74,7 @@
     await p.setLocalDescription(offer);
     sendSignal({ type: "offer", to, sdp: p.localDescription });
     await new Promise((resolve, reject) => {
+      if (p.connectionState === "connected") return resolve();
       const timer = setTimeout(() => reject(new Error("No se pudo establecer la conexión directa")), 25000);
       const stop = on("connection", s => {
         if (s.state === "connected") { clearTimeout(timer); stop(); resolve(); }
