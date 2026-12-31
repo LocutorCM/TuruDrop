@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TuruDrop Android</title>
+<style>
+*{box-sizing:border-box;font-family:Roboto,-apple-system,sans-serif}
+body{margin:0;color:#fff;background:radial-gradient(circle at 15% 5%,rgba(0,212,255,.45),transparent 35%),radial-gradient(circle at 90% 15%,rgba(0,255,170,.3),transparent 32%),linear-gradient(180deg,#020617,#03142e);min-height:100vh}
+.app{max-width:430px;margin:auto;padding:24px 20px 110px}
+.logo{width:68px;height:68px;margin:auto;border-radius:50%;display:grid;place-items:center;font-size:32px;background:linear-gradient(135deg,#00d4ff,#0066ff,#00ffaa);box-shadow:0 0 36px rgba(0,255,170,.5)}
+h1{text-align:center;margin:10px 0 2px;font-size:48px;background:linear-gradient(90deg,#fff,#7ee7ff,#00ffaa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:#9beaff;letter-spacing:3px;font-size:11px}.sub b{color:#00ffaa}
+.view{display:none}.view.active{display:block}
+h2{margin:26px 0 8px}.muted{color:#9fc9da}
+.radar{position:relative;width:220px;height:220px;margin:26px auto;border-radius:50%;border:1px solid rgba(0,255,170,.4);background:radial-gradient(circle,rgba(0,255,170,.18),transparent 70%)}
+.sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(0,255,170,.45),transparent 70deg);animation:s 3s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:linear-gradient(135deg,#00d4ff,#00ffaa)}
+.card{background:rgba(255,255,255,.08);border:1px solid rgba(126,231,255,.3);border-radius:24px;padding:18px;margin-top:16px}
+.device{display:flex;gap:14px;align-items:center}
+.thumb{width:56px;height:56px;flex:0 0 56px;border-radius:17px;display:grid;place-items:center;font-size:27px;background:linear-gradient(135deg,#0066ff,#00d4ff,#00ffaa)}
+.btn{width:100%;border:0;padding:16px;border-radius:19px;font-weight:900;font-size:16px;color:#02101f;background:linear-gradient(90deg,#00d4ff,#00ffaa);cursor:pointer;margin-top:14px}
+.btn2{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(126,231,255,.4)}
+input{width:100%;padding:15px;border-radius:15px;border:1px solid rgba(126,231,255,.4);background:rgba(255,255,255,.08);color:#fff;font-size:17px;text-align:center;letter-spacing:2px;text-transform:uppercase;margin-top:10px}
+.myid{font-size:27px;font-weight:900;text-align:center;letter-spacing:2px;color:#00ffaa;margin:12px 0}
+.status{text-align:center;color:#00ffaa;font-weight:700;min-height:22px}
+.progress{height:11px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;display:none;margin-top:14px}
+.bar{height:100%;width:0;background:linear-gradient(90deg,#00d4ff,#00ffaa)}
+.list{display:grid;gap:11px;margin-top:14px}
+.item{display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.07);border-radius:18px;padding:12px}
+.empty{text-align:center;color:#9fc9da;padding:24px;border:1px dashed rgba(126,231,255,.35);border-radius:20px}
+.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(410px,calc(100% - 24px));display:flex;justify-content:space-around;background:rgba(3,20,46,.9);border:1px solid rgba(126,231,255,.35);border-radius:27px;padding:9px;backdrop-filter:blur(18px)}
+.tab{background:none;border:0;color:#8fb8cc;font-size:10px;min-width:62px;padding:7px 0;border-radius:16px;cursor:pointer}
+.tab span{display:block;font-size:21px}.tab.active{color:#fff;background:linear-gradient(135deg,rgba(0,212,255,.35),rgba(0,255,170,.25))}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;place-items:end center;padding:18px;z-index:9}
+.modal.show{display:grid}.sheet{width:min(400px,100%);background:#071a33;border:1px solid rgba(0,255,170,.45);border-radius:27px;padding:24px;text-align:center}
+</style></head>
+<body><main class="app">
+<div class="logo">📡</div><h1>TuruDrop</h1><div class="sub">ENVIAR · <b>RECIBIR</b></div>
+<section class="view active" id="v-enviar">
+<div class="radar"><div class="sweep"></div><div class="center">📱</div></div>
+<p class="status" id="search">Buscando en tu WiFi...</p>
+<div class="card device"><div class="thumb">💻</div><div><b>Mac de Emanuel</b><br><span class="muted">Misma WiFi · Sin internet</span></div></div>
+<button class="btn" onclick="pick('local')">⬆ Enviar por WiFi local</button>
+<div class="card"><h2 style="margin-top:0">🌐 Enviar por TuruDrop ID</h2>
+<p class="muted">Escribe el ID de la otra persona. Funciona por internet, aunque estén en otra ciudad.</p>
+<input id="remoteId" placeholder="TURU-XXXX-XXXX" maxlength="14">
+<button class="btn" onclick="sendById()">Conectar con ese ID</button><p class="status" id="idStatus"></p></div>
+<div class="progress" id="prog"><div class="bar" id="bar"></div></div><p class="status" id="sendStatus"></p>
+<input type="file" id="file" multiple hidden></section>
+<section class="view" id="v-id"><h2>Mi TuruDrop ID</h2>
+<p class="muted">Compártelo con quien quieras que te mande archivos por internet.</p>
+<div class="card"><div class="muted" style="text-align:center">📱 Android de Emanuel</div><div class="myid" id="myId"></div>
+<p class="status">● En línea por internet</p><button class="btn" onclick="copyId()">Copiar mi ID</button>
+<button class="btn btn2" onclick="shareId()">Compartir mi ID</button><button class="btn btn2" onclick="newId()">Crear un ID nuevo</button>
+<p class="muted" style="text-align:center">Si creas uno nuevo, el anterior deja de funcionar.</p></div>
+<div class="card"><b>También puedes crear tu ID</b><input id="customId" placeholder="TURU-EMANUEL" maxlength="14">
+<button class="btn" onclick="custom()">Usar este ID</button><p class="status" id="customStatus"></p></div>
+<button class="btn btn2" onclick="simulate()">Simular que alguien me manda por mi ID</button></section>
+<section class="view" id="v-recibir"><h2>Recibidos</h2><div class="list" id="received"></div></section>
+<section class="view" id="v-historial"><h2>Historial</h2><div class="list" id="history"></div><button class="btn btn2" onclick="history=[];render()">Borrar historial</button></section>
+</main>
+<nav class="tabbar"><button class="tab active" data-v="enviar"><span>⬆️</span>Enviar</button><button class="tab" data-v="id"><span>🪪</span>TuruDrop ID</button><button class="tab" data-v="recibir"><span>⬇️</span>Recibir</button><button class="tab" data-v="historial"><span>🕘</span>Historial</button></nav>
+<div class="modal" id="modal"><div class="sheet"><div class="thumb" style="margin:auto">🌐</div><h2>Alguien quiere enviarte por tu ID</h2><p class="muted" id="incomingText"></p><button class="btn" onclick="accept()">Aceptar</button><button class="btn btn2" onclick="reject()">Rechazar</button></div></div>
+<script>
+let received=[],history=[],mode="local",target="";
+const $=i=>document.getElementById(i);
+function go(n){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));$("v-"+n).classList.add("active");document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===n));}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>go(t.dataset.v));
+setTimeout(()=>$("search").textContent="Encontrado: Mac de Emanuel",1300);
+function makeId(){let c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",a="",b="";for(let i=0;i<4;i++){a+=c[Math.floor(Math.random()*c.length)];b+=c[Math.floor(Math.random()*c.length)];}return "TURU-"+a+"-"+b;}
+function setId(id){localStorage.turuIdAndroid=id;$("myId").textContent=id;}
+setId(localStorage.turuIdAndroid||makeId());
+function newId(){if(confirm("¿Crear ID nuevo? El anterior dejará de funcionar."))setId(makeId());}
+function custom(){let v=$("customId").value.trim().toUpperCase();if(v.length<8){$("customStatus").textContent="Muy corto, mínimo 8 caracteres";return;}if(!v.startsWith("TURU-"))v="TURU-"+v;setId(v);$("customStatus").textContent="✅ ID guardado: "+v;}
+async function copyId(){try{await navigator.clipboard.writeText($("myId").textContent);alert("ID copiado");}catch(e){prompt("Copia tu ID",$("myId").textContent);}}
+async function shareId(){let t="Mándame archivos por TuruDrop, mi ID es "+$("myId").textContent;if(navigator.share)await navigator.share({text:t});else prompt("Comparte tu ID",t);}
+function pick(m){mode=m;$("file").click();}
+function sendById(){let id=$("remoteId").value.trim().toUpperCase();if(id.length<8){$("idStatus").textContent="Escribe un ID válido";return;}if(id===$("myId").textContent){$("idStatus").textContent="Ese es tu propio ID";return;}target=id;$("idStatus").textContent="Buscando "+id+" por internet...";setTimeout(()=>{$("idStatus").textContent="✅ Conectado con "+id;pick("id");},1200);}
+$("file").onchange=e=>{let files=[...e.target.files];if(!files.length)return;$("prog").style.display="block";let p=0;$("sendStatus").textContent=mode==="id"?"Enviando por internet a "+target+"...":"Enviando por WiFi a Mac de Emanuel...";let t=setInterval(()=>{p+=Math.random()*17;if(p>=100){p=100;clearInterval(t);$("sendStatus").textContent="✅ Enviado";files.forEach(f=>history.unshift({icon:mode==="id"?"🌐":"⬆️",title:f.name,detail:mode==="id"?"Por ID "+target:"Por WiFi local"}));render();setTimeout(()=>{$("prog").style.display="none";$("bar").style.width=0;},800);}$("bar").style.width=p+"%";},220);};
+function simulate(){$("incomingText").textContent="TURU-7K2P-91QX quiere enviarte: Video.mp4 · 18 MB";$("modal").classList.add("show");}
+function accept(){$("modal").classList.remove("show");received.unshift({icon:"🎬",title:"Video.mp4",detail:"18 MB · Por TuruDrop ID"});history.unshift({icon:"⬇️",title:"Video.mp4",detail:"Recibido por ID"});render();go("recibir");}
+function reject(){$("modal").classList.remove("show");history.unshift({icon:"🚫",title:"Video.mp4",detail:"Rechazado"});render();}
+function render(){$("received").innerHTML=received.length?received.map(x=>`<div class="item"><div class="thumb">${x.icon}</div><div><b>${x.title}</b><br><span class="muted">${x.detail}</span></div></div>`).join(""):`<div class="empty">Todavía no recibes nada.</div>`;$("history").innerHTML=history.length?history.map(x=>`<div class="item"><div class="thumb">${x.icon}</div><div><b>${x.title}</b><br><span class="muted">${x.detail}</span></div></div>`).join(""):`<div class="empty">Sin historial.</div>`;}
+render();
+</script>
+<script src="../../web/transfer-engine.js"></script><script src="../../web/turudrop-runtime.js"></script>
+</body></html>
