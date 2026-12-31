@@ -23,7 +23,7 @@ jobs:
           node --check web/sw.js
       - name: Validate PWA manifest and required assets
         run: |
-          node -e "const m=require('./web/manifest.webmanifest'); if(m.display!=='standalone'||!m.icons?.length) process.exit(1); console.log('PWA manifest valid')"
+          node -e "const m=JSON.parse(require('fs').readFileSync('./web/manifest.webmanifest','utf8')); if(m.display!=='standalone'||!m.icons?.length) process.exit(1); console.log('PWA manifest valid')"
           test -s web/index.html
           test -s web/icons/turudrop.svg
           test -s web/icons/turudrop-512.png
