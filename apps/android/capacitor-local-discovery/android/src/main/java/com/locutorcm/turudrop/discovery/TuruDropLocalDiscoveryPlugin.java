@@ -171,8 +171,12 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
                     reply(output, 400, "Invalid signal type"); return;
                 }
                 int replyPort = message.optInt("_replyPort", -1);
+                String senderId = message.optString("_fromId", "TuruDrop local");
+                if (senderId.length() > 80) senderId = senderId.substring(0, 80);
                 if (replyPort < 1 || replyPort > 65535) { reply(output, 400, "Invalid reply port"); return; }
                 message.remove("_replyPort");
+                message.remove("_fromId");
+                message.put("from", senderId);
                 String source = client.getInetAddress().getHostAddress();
                 if (source.startsWith("::ffff:")) source = source.substring(7);
                 message.put("_sourceHost", source);
