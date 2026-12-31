@@ -103,6 +103,8 @@
         await plugin.addListener("bluetoothError", event => status("sendStatus", event.message || "Error Bluetooth"));
         await plugin.startBluetoothAdvertising();
         await plugin.startBluetoothDiscovery();
+        await plugin.startBluetoothAdvertising();
+        await plugin.startBluetoothDiscovery();
         await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
         await plugin.startDiscovery();
         engine.listenNearby(47832);
