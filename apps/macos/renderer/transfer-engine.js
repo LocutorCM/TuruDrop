@@ -11,7 +11,7 @@
   const listeners = new Map();
   async function refreshIceServers() {
     if (!SIGNAL_URL) return;
-    const endpoint = SIGNAL_URL.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\\/+$/, "") + "/ice-servers";
+    const endpoint = SIGNAL_URL.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\/+$/, "") + "/ice-servers";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
