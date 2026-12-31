@@ -30,7 +30,13 @@
         "dmg"
       ],
       "minimumSystemVersion": "10.15.0",
-      "category": "public.app-category.utilities"
+      "category": "public.app-category.utilities",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "TuruDrop necesita acceder a la red local para encontrar dispositivos cercanos y transferir archivos directamente por Wi-Fi.",
+        "NSBonjourServices": [
+          "_turudrop._tcp"
+        ]
+      }
     },
     "dmg": {
       "sign": false
