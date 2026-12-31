@@ -50,10 +50,20 @@
   engine.on("incoming", request => {
     incoming = request;
     const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB";
+    if ($("idToggle") && !$("idToggle").checked) {
+      engine.respondIncoming(false); incoming = null;
+      status("sendStatus", "Solicitud rechazada: TuruDrop ID está desactivado.");
+      return;
+    }
+    if ($("acceptToggle") && !$("acceptToggle").checked) {
+      engine.respondIncoming(true); incoming = null;
+      status("sendStatus", "Transferencia aceptada automáticamente.");
+      return;
+    }
     status("incomingText", text);
     const modal = $("modal");
     if (modal) modal.classList.add("show");
-    else if (confirm(text + "\n¿Aceptar?")) engine.respondIncoming(true);
+    else if (confirm(text + "\\n¿Aceptar?")) engine.respondIncoming(true);
     else engine.respondIncoming(false);
   });
   engine.on("received", saveReceived);
