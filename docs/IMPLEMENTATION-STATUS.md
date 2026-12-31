@@ -1,33 +1,35 @@
 # TuruDrop implementation status
 
-## Added to the repository
+## Implemented in the repository
 - Android UI shell based on the supplied Android HTML.
 - macOS Electron UI shell based on the supplied macOS HTML.
-- WebRTC data-channel transfer engine with 48 KiB chunks, per-chunk SHA-256 checks, and a 2 GiB per-file guard.
-- Streaming receiver adapters: Electron writes incoming chunks to `~/Downloads/TuruDrop`; Android uses the Capacitor Filesystem plugin when its native bridge is available.
-- WebSocket signaling server that keeps only online ID-to-connection mappings in memory and exposes no file upload or download endpoint.
+- WebRTC data-channel transfer engine with 48 KiB chunks, backpressure, per-chunk SHA-256 checks, and a 2 GiB per-file guard.
+- Receiver adapters: Electron streams received chunks to `~/Downloads/TuruDrop`; Android uses the Capacitor Filesystem plugin when available.
+- WebSocket signaling service that maintains online ID-to-connection mappings in memory and forwards WebRTC negotiation/transfer metadata only.
+- HTTP health endpoint at `/health`.
+- Render Blueprint (`render.yaml`) and Dockerfile.
 - Separate GitHub Actions workflows for Android debug APK and Intel macOS DMG.
 
-## Not complete yet
-- Nearby/offline transfer: native local-network discovery and direct local socket transport still need implementation. The current local-send button intentionally reports that this module is pending instead of faking a transfer.
-- TuruDrop ID cannot connect until the signaling service is deployed and its WSS address is entered in both `config.js` files.
-- TURN credentials are not included. STUN is configured; some NAT/firewall combinations will require a TURN relay.
-- Android native file bridge and 2 GiB transfer behavior still require device testing, including low-storage and app-background cases.
-- No signed/release APK or DMG has been produced or validated yet.
+## Not complete / not verified
+- **Signaling deployment:** no real Render service hostname has been provided or verified. Both app configuration files intentionally keep `TURUDROP_SIGNAL_URL` empty.
+- **TuruDrop ID:** must be tested between a real Android device and the Mac after deployment. STUN is configured; TURN credentials are not.
+- **Permanent ID ownership:** current signaling registration is ephemeral and held in server memory. It is not an authenticated permanent account registry.
+- **Nearby/offline:** native Android NSD and macOS Bonjour discovery plus direct local transport still need implementation.
+- Android large-file streaming, low-storage handling, and background behavior require device testing.
+- No signed Android release or signed macOS distribution has been produced.
 
-## Configure TuruDrop ID
-1. Deploy the `server/` service using `render.yaml` or the included `Dockerfile`.
-2. Use the service's secure WebSocket address (`wss://...`).
-3. Set `window.TURUDROP_SIGNAL_URL` in:
-   - `apps/android/www/config.js`
-   - `apps/macos/renderer/config.js`
-4. Rebuild both applications.
+## Deploy signaling
+1. In Render, connect `LocutorCM/TuruDrop` and create a Blueprint from the repository.
+2. Render reads `render.yaml` and creates the `turudrop-signaling` web service.
+3. Open `https://YOUR-SERVICE.onrender.com/health`. Confirm `ok: true` and `fileStorage: false`.
+4. Use `wss://YOUR-SERVICE.onrender.com` as the WebSocket URL.
+5. Set that exact URL in `apps/android/www/config.js` and `apps/macos/renderer/config.js`, then rebuild both apps.
 
-The signaling server stores no file content. If the recipient is offline, a transfer cannot be delivered or queued because TuruDrop has no cloud file storage.
+The signaling service must never receive file bytes. File contents travel over the encrypted WebRTC data channel. If the recipient is offline, no file is queued or stored.
 
-## Build outputs
+## Build artifacts
 GitHub Actions uploads:
 - `TuruDrop-Android-debug`: debug APK artifact.
 - `TuruDrop-macOS-Intel`: Intel DMG artifact.
 
-The Android APK is a debug build and is not a Play Store release. The macOS DMG is unsigned.
+A successful workflow means the app compiled; it does not prove that discovery or transfer works on devices.
