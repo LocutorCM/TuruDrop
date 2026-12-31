@@ -1,43 +1,36 @@
 # TuruDrop
 
-TuruDrop is a cross-platform file-transfer application for Android and macOS. It has two intended modes:
+TuruDrop is a cross-platform file-transfer application for Android and macOS.
 
-- **TuruDrop Cercano:** direct transfer on the same Wi-Fi network, without Internet.
-- **TuruDrop ID:** direct transfer between different networks using WebRTC and a signaling service.
+- **TuruDrop Cercano:** discover nearby devices and transfer over the same Wi-Fi without Internet.
+- **TuruDrop ID:** connect devices on different networks using WebRTC and a signaling service.
+- Maximum intended size: **2 GB per file**.
+- File contents are not stored in the cloud. Offline delivery is not supported.
 
-Maximum intended file size: **2 GB per file**. TuruDrop does not store files in the cloud and does not queue files for offline delivery.
+## Transfer and security
 
-## Security status
+Both modes use a WebRTC DataChannel protected by DTLS for file contents. Nearby uses local HTTP endpoints only to exchange SDP, ICE candidates, and transfer metadata; the previous plaintext HTTP file-upload route has been disabled. The signaling endpoints are Android port 47832 and macOS port 47831.
 
-- TuruDrop ID sends file data over a WebRTC data channel protected by DTLS. The signaling service forwards connection negotiation and transfer metadata only.
-- **TuruDrop Cercano currently uses direct HTTP upload on the local network. It is not encrypted and does not yet meet the end-to-end encryption requirement. Do not use it for confidential files.** Replacing it with a local WebRTC/DTLS data channel is still required.
-- The signaling server keeps online ID mappings in memory. IDs are temporary connection handles, not authenticated or permanently owned identities.
-- STUN is configured. TURN is not configured; some restrictive networks will require a TURN service and valid credentials.
-- A recipient must be online. There is no cloud storage or offline queue.
+**Security qualification:** Nearby signaling is not yet authenticated to a trusted device identity or verified pairing code. DTLS encrypts file data in transit, but an active attacker who can spoof or manipulate local signaling may attempt a man-in-the-middle attack. Add and verify peer fingerprint pairing before treating Nearby as production-grade end-to-end security.
 
-## Render signaling service
+TuruDrop ID uses WSS signaling to Render. Current IDs are temporary in-memory connection handles, not authenticated permanent accounts. STUN is configured; TURN is not yet configured, so restrictive networks may fail. The recipient must be online.
 
-The apps are configured to use:
+## Render signaling
 
-`wss://turudrop-signaling.onrender.com`
+Configured WSS endpoint:
 
-The health endpoint is:
+wss://turudrop-signaling.onrender.com
 
-`https://turudrop-signaling.onrender.com/health`
+Health endpoint:
 
-The URL being configured does not prove that the service is currently healthy. Verify that the health endpoint returns `ok: true` and `fileStorage: false`, then test registration and transfer from real devices.
+https://turudrop-signaling.onrender.com/health
 
-To deploy or manage the service, use the [TuruDrop Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop). The repository contains `render.yaml`.
+A configured hostname does not prove the service is healthy. Confirm that the health endpoint returns ok: true and fileStorage: false, then test from both apps.
 
-## Builds
+[Open the TuruDrop Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop).
 
-The following GitHub Actions workflows completed successfully:
+## Build and testing status
 
-- [Android debug APK](https://github.com/LocutorCM/TuruDrop/actions/runs/52881006059) — artifact: `TuruDrop-Android-debug`.
-- [macOS Intel DMG](https://github.com/LocutorCM/TuruDrop/actions/runs/52881122462) — artifact: `TuruDrop-macOS-Intel`.
+Earlier Android and Intel macOS builds succeeded, but those builds predate the latest LAN WebRTC implementation. New builds and physical-device testing are required.
 
-A successful build proves compilation only. It does not prove that LAN discovery, Render signaling, or device-to-device transfer works.
-
-## Remaining work
-
-See [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md) for the exact implementation gaps and test requirements.
+See docs/IMPLEMENTATION-STATUS.md and apps/macos/LAN-TESTING.md for current limitations and test steps.
