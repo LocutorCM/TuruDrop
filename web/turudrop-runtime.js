@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id), engine = window.TuruDropEngine;
   const MAX = 2 * 1024 * 1024 * 1024;
   let ownId=localStorage.getItem("turudropIdIOS")||makeId(), connected=false, registering=null, incoming=null, activeTarget="";
-  let received=[], history=[];
+  let received=[], history=[], reconnectTimer=null, reconnectAttempt=0;
   function makeId(){const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",part=()=>Array.from({length:4},()=>chars[Math.floor(Math.random()*chars.length)]).join("");return "TURU-"+part()+"-"+part();}
   const normalize=v=>String(v||"").trim().toUpperCase().replace(/[‐‑‒–—−]/g,"-").replace(/\s+/g,"");
   function status(id,value){const el=$(id);if(el)el.textContent=value;}
@@ -12,7 +12,21 @@
   function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="v-"+name));document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.view===name));}
   document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.view)));
   $("myId").textContent=ownId;localStorage.setItem("turudropIdIOS",ownId);
-  async function register(){if(connected)return true;if(registering)return registering;registering=(async()=>{try{await engine.connect(ownId);connected=true;status("connectionStatus","● En línea · ID registrado");return true;}catch(error){connected=false;status("connectionStatus","● Sin conexión: "+error.message);return false;}})();try{return await registering;}finally{registering=null;}}
+  function scheduleReconnect(){
+    if(reconnectTimer || document.visibilityState!=="visible" || !navigator.onLine)return;
+    const delay=Math.min(30000,1000*Math.pow(2,Math.min(reconnectAttempt++,5)));
+    reconnectTimer=setTimeout(()=>{reconnectTimer=null;register();},delay);
+  }
+  async function register(){
+    if(connected)return true;
+    if(registering)return registering;
+    if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
+    registering=(async()=>{
+      try{await engine.connect(ownId);connected=true;reconnectAttempt=0;status("connectionStatus","● En línea · ID registrado");return true;}
+      catch(error){connected=false;status("connectionStatus","● Sin conexión: "+error.message+" · Reintentando…");scheduleReconnect();return false;}
+    })();
+    try{return await registering;}finally{registering=null;}
+  }
   function preparePicker(event,kind){
     const id=normalize($("remoteId").value);
     if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)){
@@ -63,9 +77,15 @@
   $("rejectBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(false);addHistory("Transferencia rechazada",incoming.name);incoming=null;$("modal").classList.remove("show");});
   engine.on("incoming",request=>{incoming=request;$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
   engine.on("received",item=>{const url=URL.createObjectURL(item.blob),link=document.createElement("a");link.href=url;link.download=item.name||"archivo";link.rel="noopener";link.textContent="Guardar "+(item.name||"archivo");const entry={name:item.name||"Archivo recibido",detail:(item.size||0)+" bytes · Transferencia directa"};received.unshift(entry);render();const node=document.createElement("div");node.className="item";node.append(link);$("receivedList").prepend(node);status("sendStatus","Archivo recibido. Abre Recibidos y pulsa Guardar para llevarlo a Archivos.");showView("received");addHistory(entry.name,"Recibido mediante TuruDrop ID");setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);});
-  engine.on("offline",()=>{connected=false;status("connectionStatus","● Desconectado. Vuelve a abrir TuruDrop para reconectar.");});
+  engine.on("offline",()=>{connected=false;status("connectionStatus","● Conexión perdida · Reconectando…");scheduleReconnect();});
   engine.on("error",error=>status("sendStatus",error.message||"Error de transferencia."));
   engine.on("connection",state=>{if(state.state==="failed")status("sendStatus","No se pudo establecer conexión directa. Puede requerirse TURN.");});
   if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
-  register();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!connected)register();});
+  register();
+  window.addEventListener("online",()=>{if(!connected)register();});
+  window.addEventListener("offline",()=>{connected=false;status("connectionStatus","● Sin Internet · Esperando conexión…");});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible"&&!connected)register();
+    else if(document.visibilityState!=="visible"&&reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
+  });
 })();
