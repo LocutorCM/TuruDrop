@@ -1,4 +1,4 @@
-const CACHE="turudrop-ios-v9";
+const CACHE="turudrop-ios-v10";
 const CORE=["/","/index.html","/manifest.webmanifest","/config.js","/transfer-engine.js","/turudrop-runtime.js","/receive-worker.js","/icons/turudrop.svg","/icons/turudrop-512.png"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("turudrop-ios-")&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
