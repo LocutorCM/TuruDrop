@@ -4,7 +4,8 @@
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
-  let socket, ownId, peer, channel, remoteId, pendingResolve, incomingResolve;
+  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve;
+  let pendingIce = [];
   let incomingQueue = Promise.resolve();
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
@@ -30,9 +31,14 @@
         } else if (msg.type === "lookup") emit("lookup", msg);
         else if (msg.type === "offer") await receiveOffer(msg);
         else if (msg.type === "answer") { if (peer) await peer.setRemoteDescription(msg.sdp); }
-        else if (msg.type === "ice") { if (peer && msg.candidate) try { await peer.addIceCandidate(msg.candidate); } catch {} }
+        else if (msg.type === "ice") {
+          if (peer && msg.candidate) {
+            if (peer.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
+            else pendingIce.push(msg.candidate);
+          }
+        }
         else if (msg.type === "transfer-request") receiveRequest(msg);
-        else if (msg.type === "transfer-response") { if (pendingResolve) { pendingResolve(msg); pendingResolve = null; } }
+        else if (msg.type === "transfer-response") { if (pendingResolve && msg.transferId === pendingTransferId) { const done = pendingResolve; pendingResolve = null; done(msg); } }
         else if (msg.type === "delivery") emit("delivery", msg);
         else if (msg.type === "cancel") emit("cancel", msg);
         else if (msg.type === "error") emit("error", msg);
@@ -43,12 +49,14 @@
   }
   function setupPeer(to, initiator) {
     remoteId = to;
+    pendingIce = [];
     peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    peer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to: remoteId, candidate: e.candidate }); };
-    peer.onconnectionstatechange = () => emit("connection", { state: peer.connectionState });
-    peer.ondatachannel = e => attachChannel(e.channel);
-    if (initiator) attachChannel(peer.createDataChannel("turudrop-files", { ordered: true }));
-    return peer;
+    const currentPeer = peer;
+    currentPeer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to, candidate: e.candidate }); };
+    currentPeer.onconnectionstatechange = () => emit("connection", { state: currentPeer.connectionState });
+    currentPeer.ondatachannel = e => attachChannel(e.channel);
+    if (initiator) attachChannel(currentPeer.createDataChannel("turudrop-files", { ordered: true }));
+    return currentPeer;
   }
   function attachChannel(ch) {
     channel = ch;
@@ -88,24 +96,27 @@
     remoteId = msg.from;
     const p = setupPeer(msg.from, false);
     await p.setRemoteDescription(msg.sdp);
+    for (const candidate of pendingIce.splice(0)) { try { await p.addIceCandidate(candidate); } catch {} }
     const answer = await p.createAnswer();
     await p.setLocalDescription(answer);
     sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
   }
   function receiveRequest(msg) {
-    emit("incoming", msg);
     incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
+    emit("incoming", msg);
   }
   async function waitForAccept(timeoutMs = 120000) {
     return new Promise((resolve, reject) => {
-      pendingResolve = result => result.accepted ? resolve(true) : reject(new Error("El destinatario rechazó la transferencia"));
-      setTimeout(() => { if (pendingResolve) { pendingResolve = null; reject(new Error("El destinatario no respondió")); } }, timeoutMs);
+      const finish = result => result.accepted ? resolve(true) : reject(new Error("El destinatario rechazó la transferencia"));
+      const timer = setTimeout(() => { if (pendingResolve) { pendingResolve = null; pendingTransferId = null; reject(new Error("El destinatario no respondió")); } }, timeoutMs);
+      pendingResolve = result => { clearTimeout(timer); pendingTransferId = null; finish(result); };
     });
   }
   async function sendFile(file, to, progress = () => {}) {
     if (file.size > MAX_FILE_SIZE) throw new Error("El archivo supera el máximo de 2 GB");
     if (!channel || channel.readyState !== "open") throw new Error("No hay conexión directa abierta");
     const transferId = crypto.randomUUID();
+    pendingTransferId = transferId;
     sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
     await waitForAccept();
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
@@ -130,7 +141,7 @@
     if (typeof data === "string") {
       let msg; try { msg = JSON.parse(data); } catch { return; }
       if (msg.kind === "file-start") {
-        if (msg.size > MAX_FILE_SIZE) return emit("error", { message: "Archivo superior a 2 GB rechazado" });
+        if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") return emit("error", { message: "Metadatos de archivo inválidos" });
         receiving = { ...msg, chunks: [], size: 0, sink: null };
         if (window.TuruDropNative?.beginReceive) {
           try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
@@ -138,6 +149,8 @@
         }
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
+        if (receiving.size !== receiving.size || receiving.size !== receiving.size) return;
+        if (receiving.size !== receiving.size) return;
         const completed = receiving;
         if (completed.sink && window.TuruDropNative?.finishReceive) {
           const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
