@@ -1,4 +1,5 @@
 name: Android APK
+# Rebuild after BLE permission helper collision fix
 on:
   workflow_dispatch:
   push:
