@@ -3,7 +3,7 @@
 ## Implemented in the repository
 - Android UI shell based on the supplied Android HTML.
 - macOS Electron UI shell based on the supplied macOS HTML.
-- WebRTC data-channel transfer engine with 48 KiB chunks, backpressure, per-chunk SHA-256 checks, and a 2 GiB per-file guard.
+- WebRTC data-channel transfer engine with 48 KiB chunks, backpressure, per-chunk SHA-256 checks, a 2 GiB per-file guard, and buffering for ICE candidates that arrive before the remote description.
 - Receiver adapters: Electron streams received chunks to `~/Downloads/TuruDrop`; Android uses the Capacitor Filesystem plugin when available.
 - WebSocket signaling service that maintains online ID-to-connection mappings in memory and forwards WebRTC negotiation/transfer metadata only.
 - HTTP health endpoint at `/health`.
@@ -19,7 +19,7 @@
 - No signed Android release or signed macOS distribution has been produced.
 
 ## Deploy signaling
-1. In Render, connect `LocutorCM/TuruDrop` and create a Blueprint from the repository.
+1. Open the [TuruDrop Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop), sign in, and connect GitHub if prompted.
 2. Render reads `render.yaml` and creates the `turudrop-signaling` web service.
 3. Open `https://YOUR-SERVICE.onrender.com/health`. Confirm `ok: true` and `fileStorage: false`.
 4. Use `wss://YOUR-SERVICE.onrender.com` as the WebSocket URL.
