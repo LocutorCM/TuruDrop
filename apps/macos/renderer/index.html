@@ -83,7 +83,7 @@ let received=[],history=[],mode="local",target="",deviceSelected=true;
 const $=i=>document.getElementById(i);
 function go(n){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));$("v-"+n).classList.add("active");document.querySelectorAll(".nav").forEach(t=>t.classList.toggle("active",t.dataset.v===n));}
 document.querySelectorAll(".nav").forEach(t=>t.onclick=()=>go(t.dataset.v));
-setTimeout(()=>$("search").innerHTML='Encontrado: <b style="color:#00ffaa">Android de Emanuel</b>',1300);
+
 function selectDevice(){deviceSelected=!deviceSelected;$("deviceAndroid").classList.toggle("selected",deviceSelected);}
 function makeId(){let c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",a="",b="";for(let i=0;i<4;i++){a+=c[Math.floor(Math.random()*c.length)];b+=c[Math.floor(Math.random()*c.length)];}return "TURU-"+a+"-"+b;}
 function setId(id){localStorage.turuIdMac=id;$("myId").textContent=id;}
