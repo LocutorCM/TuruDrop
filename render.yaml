@@ -10,3 +10,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20
+  - type: web
+    name: turudrop-ios
+    runtime: static
+    buildCommand: echo "Publishing TuruDrop iOS PWA"
+    staticPublishPath: web
+    envVars: []
