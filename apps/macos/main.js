@@ -66,7 +66,7 @@ app.whenReady().then(() => {
     receiveStreams.delete(token);
     return entry.filePath;
   });
-  localTransferServer.start().then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
+  localTransferServer.start(file => { const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-file", file); }).then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
