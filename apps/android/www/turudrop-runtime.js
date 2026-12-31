@@ -22,34 +22,55 @@
     addHistory("📡", item.title, "Recibido por Wi-Fi local");
     status("sendStatus", "Archivo recibido por Wi-Fi local: " + item.title);
   }
+  function nearbyKey(name) { return String(name || "").toLowerCase().replace(/^turudrop[\\s•:_-]*/,"").replace(/[^a-z0-9]/g,""); }
   function drawNearby() {
-    const device = selectedNearby;
     const label = $("search");
-    if (label) label.textContent = nearby.size ? (nearby.size + " dispositivo(s) TuruDrop encontrados") : "Buscando dispositivos TuruDrop en la misma Wi-Fi…";
-    const card = $("deviceAndroid");
-    if (card) {
-      if (device) {
-        card.style.display = "";
-        const name = card.querySelector(".info b") || card.querySelector("b");
-        const detail = card.querySelector(".info small") || card.querySelector("small") || card.querySelector(".muted");
-        if (name) name.textContent = device.name;
-        if (detail) detail.textContent = device.host + ":" + device.port + " · Disponible";
-        card.classList.add("selected");
-      } else {
-        card.style.display = "none";
-      }
+    if (label) label.textContent = nearby.size ? (nearby.size + " dispositivo(s) TuruDrop encontrados") : "Buscando por Wi-Fi y Bluetooth…";
+    const container = $("nearbyList") || $("deviceAndroid");
+    if (!container) return;
+    if (container.id === "deviceAndroid") { container.style.display = "none"; return; }
+    container.replaceChildren();
+    for (const [key, device] of nearby) {
+      const card = document.createElement("div"); card.className = "card device";
+      const icon = document.createElement("div"); icon.className = "thumb"; icon.textContent = /mac|book|imac/i.test(device.name) ? "💻" : "📱";
+      const info = document.createElement("div"); info.className = "info";
+      const name = document.createElement("b"); name.textContent = device.name || "Dispositivo TuruDrop";
+      const detail = document.createElement("small");
+      detail.textContent = device.host && device.port ? (device.bluetooth ? "Detectado por Bluetooth + Wi-Fi" : "Detectado por Wi-Fi") : "Detectado por Bluetooth · Activa Wi-Fi para enviar";
+      info.append(name, detail); card.append(icon, info);
+      if (selectedNearby && nearbyKey(selectedNearby.name) === key) card.classList.add("selected");
+      card.onclick = () => { selectedNearby = device; drawNearby(); };
+      container.append(card);
     }
   }
   function addNearby(device) {
     if (!device || !device.host || !device.port || device.host === "127.0.0.1") return;
-    const key = device.host + ":" + device.port;
-    nearby.set(key, device);
-    if (!selectedNearby) selectedNearby = device;
+    const key = nearbyKey(device.name);
+    const previous = nearby.get(key) || {};
+    const merged = { ...previous, ...device, bluetooth: !!previous.bluetooth };
+    nearby.set(key, merged);
+    if (!selectedNearby) selectedNearby = merged;
+    else if (nearbyKey(selectedNearby.name) === key) selectedNearby = merged;
+    drawNearby();
+  }
+  function addBluetoothNearby(device) {
+    if (!device || !device.name) return;
+    const key = nearbyKey(device.name);
+    const previous = nearby.get(key) || {};
+    const merged = { ...previous, ...device, name: device.name, bluetooth: true, source: "bluetooth" };
+    nearby.set(key, merged);
+    if (!selectedNearby) selectedNearby = merged;
+    else if (nearbyKey(selectedNearby.name) === key) selectedNearby = merged;
     drawNearby();
   }
   function removeNearby(device) {
-    for (const [key, value] of nearby) if (value.name === device.name) nearby.delete(key);
-    if (selectedNearby && !nearby.has(selectedNearby.host + ":" + selectedNearby.port)) selectedNearby = nearby.values().next().value || null;
+    const key = nearbyKey(device.name);
+    const current = nearby.get(key);
+    if (current) {
+      if (device.source === "bluetooth" && current.host && current.port) { current.bluetooth = false; nearby.set(key, current); }
+      else nearby.delete(key);
+    }
+    if (selectedNearby && !nearby.has(nearbyKey(selectedNearby.name))) selectedNearby = nearby.values().next().value || null;
     drawNearby();
   }
   async function startNearby() {
@@ -78,18 +99,22 @@
         });
         await plugin.addListener("deviceFound", addNearby);
         await plugin.addListener("deviceLost", removeNearby);
+        await plugin.addListener("bluetoothDeviceFound", addBluetoothNearby);
+        await plugin.addListener("bluetoothError", event => status("sendStatus", event.message || "Error Bluetooth"));
+        await plugin.startBluetoothAdvertising();
+        await plugin.startBluetoothDiscovery();
         await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
         await plugin.startDiscovery();
         engine.listenNearby(47832);
       }
-      status("sendStatus", "Descubrimiento Wi-Fi activado. Los dispositivos aparecerán al encontrarse.");
+      status("sendStatus", "Descubrimiento Wi-Fi y Bluetooth activado.");
     } catch (error) {
       discoveryStarted = false;
       status("sendStatus", "No se pudo iniciar TuruDrop Cercano: " + error.message);
     }
   }
   async function sendNearby(files) {
-    if (!selectedNearby) throw new Error("No hay otro dispositivo TuruDrop detectado en la misma Wi-Fi.");
+    if (!selectedNearby || !selectedNearby.host || !selectedNearby.port) throw new Error("El dispositivo se detectó por Bluetooth, pero para transferir debe estar también disponible por Wi-Fi.");
     await engine.connectNearby(selectedNearby, 47832);
     for (const file of files) {
       if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
