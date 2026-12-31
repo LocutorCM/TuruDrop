@@ -1,0 +1,1 @@
+{"name":"@turudrop/capacitor-local-discovery","version":"1.0.0","description":"Native Android NSD discovery for TuruDrop","main":"index.js","types":"index.d.ts","capacitor":{"android":{"src":"android"}}}
