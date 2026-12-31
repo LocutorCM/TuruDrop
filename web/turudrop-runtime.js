@@ -82,7 +82,8 @@
     try{
       if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:"Guardar archivo recibido"});
-        if(fileHandle?.folder?.removeEntry) await fileHandle.folder.removeEntry(fileHandle.name).catch(()=>{});\n        if(fileId) await engine.cleanupReceivedFile(fileId).catch(()=>{});
+        if(fileHandle?.folder?.removeEntry) await fileHandle.folder.removeEntry(fileHandle.name).catch(()=>{});
+        if(fileId) await engine.cleanupReceivedFile(fileId).catch(()=>{});
         status("sendStatus","Abre la opción Guardar en Archivos para elegir la carpeta.");
         return;
       }
