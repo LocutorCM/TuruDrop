@@ -30,7 +30,12 @@
           emit("online", { id: ownId });
         } else if (msg.type === "lookup") emit("lookup", msg);
         else if (msg.type === "offer") await receiveOffer(msg);
-        else if (msg.type === "answer") { if (peer) await peer.setRemoteDescription(msg.sdp); }
+        else if (msg.type === "answer") {
+          if (peer) {
+            await peer.setRemoteDescription(msg.sdp);
+            for (const candidate of pendingIce.splice(0)) { try { await peer.addIceCandidate(candidate); } catch {} }
+          }
+        }
         else if (msg.type === "ice") {
           if (peer && msg.candidate) {
             if (peer.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
@@ -117,8 +122,9 @@
     if (!channel || channel.readyState !== "open") throw new Error("No hay conexión directa abierta");
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
+    const accepted = waitForAccept();
     sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
-    await waitForAccept();
+    await accepted;
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
     let offset = 0;
