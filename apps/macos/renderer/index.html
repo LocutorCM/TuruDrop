@@ -4,8 +4,6 @@
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}
 body{margin:0;color:#fff;padding:26px;background:radial-gradient(circle at 10% 5%,rgba(0,212,255,.5),transparent 35%),radial-gradient(circle at 92% 10%,rgba(0,255,170,.35),transparent 32%),linear-gradient(135deg,#020617,#03142e);min-height:100vh}
 .window{max-width:1160px;margin:auto;background:rgba(4,20,43,.86);border:1px solid rgba(126,231,255,.35);border-radius:27px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 50px rgba(0,212,255,.22)}
-.titlebar{height:52px;display:flex;align-items:center;gap:9px;padding:0 18px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.08)}
-.dot{width:14px;height:14px;border-radius:50%}.r{background:#ff5f57}.y{background:#febc2e}.g{background:#28c840}
 .layout{display:grid;grid-template-columns:240px 1fr 300px;min-height:700px}
 .side{padding:24px 18px;background:rgba(255,255,255,.045);border-right:1px solid rgba(255,255,255,.08)}
 .logo{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:31px;background:linear-gradient(135deg,#00d4ff,#0066ff,#00ffaa);box-shadow:0 0 32px rgba(0,255,170,.45)}
@@ -49,8 +47,7 @@ input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid rgb
 .sheet{width:min(420px,100%);background:#071a33;border:1px solid rgba(0,255,170,.45);border-radius:27px;padding:25px;text-align:center}
 @media(max-width:900px){body{padding:0}.window{border-radius:0}.layout{grid-template-columns:1fr}.side,.right{border:0}}
 </style></head><body>
-<div class="window"><div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><b style="margin-left:10px">TuruDrop</b></div>
-<div class="layout"><aside class="side"><div class="logo">📡</div><h1>TuruDrop</h1><div class="sub">ENVIAR · <b>RECIBIR</b></div>
+<div class="window"><div class="layout"><aside class="side"><div class="logo">📡</div><h1>TuruDrop</h1><div class="sub">ENVIAR · <b>RECIBIR</b></div>
 <button class="nav active" data-v="enviar">⬆️ Enviar</button><button class="nav" data-v="id">🪪 TuruDrop ID</button><button class="nav" data-v="recibir">⬇️ Recibir</button><button class="nav" data-v="historial">🕘 Historial</button><button class="nav" data-v="ajustes">⚙️ Ajustes</button>
 <div class="card"><b>💻 Mac de Emanuel</b><br><span class="muted" id="meState">Visible en WiFi y por ID</span></div></aside>
 <main class="main">
