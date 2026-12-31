@@ -352,7 +352,7 @@
           } else if (completed.opfs) {
             await completed.opfs.writable.close();
             const file = await completed.opfs.handle.getFile();
-            emit("received", { ...completed, chunks: undefined, opfs: undefined, file });
+            emit("received", { ...completed, chunks: undefined, opfs: undefined, file, fileHandle: completed.opfs.handle });
           } else {
             const blob = new Blob(completed.chunks, { type: completed.mime });
             emit("received", { ...completed, blob });
