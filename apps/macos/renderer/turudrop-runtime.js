@@ -98,7 +98,7 @@
   }, 1500);
 
   window.sendById = async function() {
-    const id = ($("remoteId")?.value || "").trim().toUpperCase();
+    const id = ($("remoteId")?.value || "").trim().toUpperCase().replace(/[‐‑‒–—−]/g, "-").replace(/\s+/g, "");
     if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "Escribe un TuruDrop ID válido.");
     if (id === $("myId")?.textContent) return status("idStatus", "Ese es tu propio ID.");
     if (!connected) await register();
