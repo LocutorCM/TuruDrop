@@ -9,5 +9,7 @@ contextBridge.exposeInMainWorld("TuruDropNative", {
   startLocalDiscovery: () => ipcRenderer.invoke("turudrop:local-discovery-start"),
   stopLocalDiscovery: () => ipcRenderer.invoke("turudrop:local-discovery-stop"),
   onLocalDevice: callback => { const fn = (_event, data) => callback(data); ipcRenderer.on("turudrop:local-device", fn); return () => ipcRenderer.removeListener("turudrop:local-device", fn); },
-  onLocalFile: callback => { const fn = (_event, data) => callback(data); ipcRenderer.on("turudrop:local-file", fn); return () => ipcRenderer.removeListener("turudrop:local-file", fn); }
+  onLocalFile: callback => { const fn = (_event, data) => callback(data); ipcRenderer.on("turudrop:local-file", fn); return () => ipcRenderer.removeListener("turudrop:local-file", fn); },
+  onLocalRequest: callback => { const fn = (_event, data) => callback(data); ipcRenderer.on("turudrop:local-request", fn); return () => ipcRenderer.removeListener("turudrop:local-request", fn); },
+  respondLocalRequest: (id, accepted) => ipcRenderer.invoke("turudrop:local-respond", id, accepted)
 });
