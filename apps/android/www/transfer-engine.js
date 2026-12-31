@@ -7,12 +7,12 @@
   let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve;
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
-  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', registerResolve = null;
+  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null;
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
-  const sendSignal = data => {
-    if (activeTransport === 'local' && localTransport) {
+  const sendSignal = (data, transport = peerTransport) => {
+    if (transport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
       const payload = { ...data, _replyPort: localTransport.ownPort };
       localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
@@ -32,7 +32,7 @@
       socket = new WebSocket(SIGNAL_URL);
       registerResolve = resolve;
       const timeout = setTimeout(() => { registerResolve = null; reject(new Error("Tiempo agotado conectando con señalización")); }, 12000);
-      socket.onopen = () => sendSignal({ type: "register", id: ownId });
+      socket.onopen = () => sendSignal({ type: "register", id: ownId }, "internet");
       socket.onmessage = event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         processSignal(msg);
@@ -116,6 +116,7 @@
   }
   function setupPeer(to, initiator) {
     remoteId = to;
+    peerTransport = activeTransport;
     peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const currentPeer = peer;
     currentPeer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to, candidate: e.candidate }); };
@@ -136,7 +137,7 @@
     const to = String(id).toUpperCase();
     return new Promise(resolve => {
       const stop = on("lookup", result => { if (result.to === to) { stop(); resolve(result.online); } });
-      sendSignal({ type: "lookup", to });
+      sendSignal({ type: "lookup", to }, "internet");
       setTimeout(() => { stop(); resolve(false); }, 7000);
     });
   }
