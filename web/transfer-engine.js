@@ -5,6 +5,7 @@
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
   let socket, ownId, peer, channel, remoteId, pendingResolve, incomingResolve;
+  let incomingQueue = Promise.resolve();
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
@@ -55,7 +56,7 @@
     channel.onopen = () => emit("channel-open", {});
     channel.onclose = () => emit("channel-close", {});
     channel.onerror = () => emit("error", { message: "Error en el canal de transferencia" });
-    channel.onmessage = e => handleData(e.data);
+    channel.onmessage = e => { incomingQueue = incomingQueue.then(() => handleData(e.data)).catch(error => emit("error", { message: error.message || "Error recibiendo archivo" })); };
   }
   async function lookup(id) {
     const to = String(id).toUpperCase();
