@@ -2,6 +2,9 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
+const { spawn } = require("node:child_process");
+const os = require("node:os");
+let bleProcess = null;
 const localDiscovery = require("./local-discovery");
 const localTransferServer = require("./local-transfer-server");
 const receiveStreams = new Map();
@@ -37,6 +40,24 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("turudrop:open-path", async (_event, filePath) => shell.openPath(filePath));
   ipcMain.handle("turudrop:local-respond", async (_event, id, accepted) => { const resolve = localApprovals.get(id); if (!resolve) throw new Error("La solicitud local expiró"); localApprovals.delete(id); resolve(!!accepted); return true; });
+  ipcMain.handle("turudrop:bluetooth-start", async () => {
+    if (bleProcess && !bleProcess.killed) return { started: true };
+    const helper = app.isPackaged ? path.join(process.resourcesPath, "turudrop-ble-helper") : path.join(__dirname, "resources", "turudrop-ble-helper");
+    bleProcess = spawn(helper, [os.hostname()], { stdio: ["ignore", "pipe", "pipe"] });
+    let buffer = "";
+    bleProcess.stdout.setEncoding("utf8");
+    bleProcess.stdout.on("data", chunk => {
+      buffer += chunk;
+      const lines = buffer.split(String.fromCharCode(10)); buffer = lines.pop() || "";
+      for (const line of lines) {
+        try { const event = JSON.parse(line); const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed() && event.type === "deviceFound") win.webContents.send("turudrop:bluetooth-device", event.device); if (win && !win.isDestroyed() && event.type === "error") win.webContents.send("turudrop:bluetooth-error", event); } catch {}
+      }
+    });
+    bleProcess.stderr.on("data", data => console.error("TuruDrop BLE:", String(data)));
+    bleProcess.on("error", error => console.error("TuruDrop BLE helper:", error));
+    return { started: true };
+  });
+  ipcMain.handle("turudrop:bluetooth-stop", async () => { if (bleProcess && !bleProcess.killed) bleProcess.kill(); bleProcess = null; return { stopped: true }; });
   ipcMain.handle("turudrop:local-discovery-start", async () => {
     const win = BrowserWindow.getAllWindows()[0];
     localDiscovery.startDiscovery(event => { if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-device", event); });
@@ -68,9 +89,9 @@ app.whenReady().then(() => {
     receiveStreams.delete(token);
     return entry.filePath;
   });
-  localTransferServer.start(file => { const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-file", file); }, request => new Promise(resolve => { const id = randomUUID(); const win = BrowserWindow.getAllWindows()[0]; if (!win || win.isDestroyed()) return resolve(false); localApprovals.set(id, resolve); win.webContents.send("turudrop:local-request", { ...request, id }); setTimeout(() => { if (localApprovals.has(id)) { localApprovals.delete(id); resolve(false); } }, 120000); })).then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
+  localTransferServer.start(file => { const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-file", file); }, request => new Promise(resolve => { const id = randomUUID(); const win = BrowserWindow.getAllWindows()[0]; if (!win || win.isDestroyed()) return resolve(false); localApprovals.set(id, resolve); win.webContents.send("turudrop:local-request", { ...request, id }); setTimeout(() => { if (localApprovals.has(id)) { localApprovals.delete(id); resolve(false); } }, 120000); })).then(port => localDiscovery.advertise(os.hostname(), port)).catch(error => console.error("TuruDrop LAN server:", error));
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("before-quit", () => { localDiscovery.close(); localTransferServer.stop(); });
+app.on("before-quit", () => { if (bleProcess && !bleProcess.killed) bleProcess.kill(); localDiscovery.close(); localTransferServer.stop(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
