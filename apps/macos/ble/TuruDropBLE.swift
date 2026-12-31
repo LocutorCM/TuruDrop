@@ -25,7 +25,7 @@ final class TuruDropBLE: NSObject, CBCentralManagerDelegate, CBPeripheralManager
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
-            central.scanForPeripherals(withServices: [service], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+            central.scanForPeripherals(withServices: [service], options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         } else if central.state == .unauthorized {
             emit(["type": "error", "message": "Permiso Bluetooth denegado en macOS."])
         }
