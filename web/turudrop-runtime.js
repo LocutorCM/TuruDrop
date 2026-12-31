@@ -1,6 +1,6 @@
 (() => {
   const $ = id => document.getElementById(id), engine = window.TuruDropEngine;
-  const MAX = 2 * 1024 * 1024 * 1024;
+  const MAX = 10 * 1024 * 1024 * 1024;
   let ownId=localStorage.getItem("turudropIdIOS")||makeId(), connected=false, registering=null, incoming=null, activeTarget="";
   let received=[], history=[], reconnectTimer=null, reconnectAttempt=0;
   function makeId(){const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",part=()=>Array.from({length:4},()=>chars[Math.floor(Math.random()*chars.length)]).join("");return "TURU-"+part()+"-"+part();}
@@ -59,7 +59,7 @@
       await engine.connectTo(target);
       status("sendStatus","Conectado con "+target+". Iniciando envío…");
       for(const file of files){
-        if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 2 GB.");continue;}
+        if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 10 GB.");continue;}
         try{
           $("progress").hidden=false;$("bar").style.width="0%";
           status("sendStatus","Esperando aceptación de "+target+": "+file.name);
