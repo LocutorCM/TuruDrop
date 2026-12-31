@@ -115,13 +115,14 @@
     for (const file of files) {
       if (file.size > MAX) throw new Error(file.name + " supera el límite de 10 GB.");
       $("prog") && ($("prog").style.display = "block");
+      installTransferExtras();showCancelButton(true);
       status("sendStatus", "Esperando aceptación por WebRTC cifrado: " + file.name + " · Código: " + (verificationCode || "no disponible"));
       await engine.sendFile(file, selectedNearby.name, fraction => {
         const percent = Math.round(fraction * 100);
         $("bar") && ($("bar").style.width = percent + "%");
         status("sendStatus", "Enviando por Wi-Fi cifrado: " + file.name + " · " + percent + "%");
       });
-      status("sendStatus", "Transferencia local cifrada completada: " + file.name);
+      status("sendStatus", "Transferencia local cifrada completada: " + file.name);showCancelButton(false);
       addHistory("📡", file.name, "WebRTC/DTLS · " + selectedNearby.name);
       setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 800);
     }
@@ -132,6 +133,16 @@
   function addHistory(icon, title, detail) {
     try { history.unshift({ icon, title, detail }); if (typeof render === "function") render(); } catch {}
   }
+  const CONTACTS_KEY = "turudropRecentContactsV1";
+  function readContacts(){try{const v=JSON.parse(localStorage.getItem(CONTACTS_KEY)||"[]");return Array.isArray(v)?v:[];}catch{return [];}}
+  function drawContacts(){const host=$("recentContactsList");if(!host)return;host.replaceChildren();const list=readContacts();if(!list.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no tienes contactos recientes.";host.append(p);return;}for(const item of list){const row=document.createElement("div");row.className="item";const pick=document.createElement("button");pick.type="button";pick.className="btn secondary";pick.textContent=item.name||item.id;pick.addEventListener("click",()=>{const f=$("remoteId");if(f)f.value=item.id;status("idStatus","Destinatario seleccionado: "+(item.name||item.id));status("sendStatus","Contacto seleccionado. Elige los archivos para enviarlos.");});const rename=document.createElement("button");rename.type="button";rename.className="btn secondary";rename.textContent="Renombrar";rename.addEventListener("click",()=>{const n=prompt("Nombre para este contacto:",item.name||item.id);if(n&&n.trim()){localStorage.setItem(CONTACTS_KEY,JSON.stringify(readContacts().map(x=>x.id===item.id?{...x,name:n.trim()}:x)));drawContacts();}});const del=document.createElement("button");del.type="button";del.className="btn";del.textContent="Eliminar";del.addEventListener("click",()=>{localStorage.setItem(CONTACTS_KEY,JSON.stringify(readContacts().filter(x=>x.id!==item.id)));drawContacts();});row.append(pick,rename,del);host.append(row);}}
+  function addRecentContact(id){if(!id)return;id=String(id).trim().toUpperCase();if(!id)return;const list=readContacts(),old=list.find(x=>x.id===id);localStorage.setItem(CONTACTS_KEY,JSON.stringify([{id,name:old?.name||id,lastUsed:Date.now()},...list.filter(x=>x.id!==id)].slice(0,50)));drawContacts();}
+  function installRecentContacts(){const f=$("remoteId");if(!f||$("recentContactsCard"))return;const card=document.createElement("div");card.id="recentContactsCard";card.className="card";const h=document.createElement("h3");h.textContent="Contactos recientes";const hint=document.createElement("p");hint.className="muted";hint.textContent="Selecciona un contacto para reutilizarlo. Puedes cambiar su nombre o eliminarlo.";const list=document.createElement("div");list.id="recentContactsList";list.className="list";card.append(h,hint,list);(f.closest(".card")||f.parentElement).insertAdjacentElement("afterend",card);drawContacts();}
+  let cancelButton=null;
+  function showCancelButton(show){if(cancelButton){cancelButton.hidden=!show;cancelButton.style.display=show?"block":"none";}}
+  function installCancelButton(){const p=$("progress")||$("prog");if(!p||cancelButton)return;cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="btn secondary";cancelButton.textContent="Cancelar transferencia";cancelButton.hidden=true;cancelButton.style.display="none";cancelButton.addEventListener("click",()=>{const ok=engine.cancelTransfer();showCancelButton(false);status("sendStatus",ok?"Cancelando transferencia…":"No hay una transferencia activa.");});p.insertAdjacentElement("afterend",cancelButton);}
+  function installTransferExtras(){installRecentContacts();installCancelButton();}
+
   function saveReceived(item) {
     if (item.savedPath) {
       status("sendStatus", "Archivo guardado: " + item.savedPath);
@@ -194,6 +205,9 @@
     return ok;
   };
 
+  installTransferExtras();
+  engine.on("receive-start",()=>showCancelButton(true));engine.on("receive-progress",()=>showCancelButton(true));engine.on("received",()=>showCancelButton(false));engine.on("transfer-cancelled",()=>showCancelButton(false));
+  engine.on("incoming-cancelled",()=>{$("modal")?.classList.remove("show");incoming=null;showCancelButton(false);status("sendStatus","El remitente canceló la solicitud.");});engine.on("cancel",()=>{showCancelButton(false);status("sendStatus","La otra persona canceló la transferencia.");});
   engine.on("verification-code", data => { verificationCode = data.code; status("sendStatus", "Código de verificación: " + data.code + " · Debe coincidir en ambos dispositivos."); });
   engine.on("incoming", request => {
     incoming = request;
@@ -272,14 +286,16 @@
       if (!connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
       try {
         $("prog") && ($("prog").style.display = "block");
+        installTransferExtras();showCancelButton(true);
         status("sendStatus", "Esperando aceptación de " + remoteTarget + ": " + file.name + " · Código: " + (verificationCode || "no disponible"));
         await engine.sendFile(file, remoteTarget, fraction => {
           const percent = Math.round(fraction * 100);
           $("bar") && ($("bar").style.width = percent + "%");
           status("sendStatus", "Enviando " + file.name + " · " + percent + "%");
         });
-        status("sendStatus", "Transferencia completada: " + file.name);
+        status("sendStatus", "Transferencia completada: " + file.name);showCancelButton(false);
         addHistory("🌐", file.name, "Enviado por ID " + remoteTarget);
+        addRecentContact(remoteTarget);
       } catch (err) { status("sendStatus", err.message); }
     }
     setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 900);
