@@ -1,4 +1,6 @@
 const bonjourFactory = require("bonjour-service");
+const os = require("node:os");
+const localAddresses = new Set(Object.values(os.networkInterfaces()).flatMap(items => (items || []).map(item => String(item.address || "").split("%")[0])));
 let bonjour, browser, published;
 const peers = new Map();
 function getBonjour() {
@@ -8,7 +10,7 @@ function getBonjour() {
 function startDiscovery(onChange) {
  stopDiscovery();
  browser = getBonjour().find({ type: "turudrop", protocol: "tcp" });
- browser.on("up", service => { const d={name:service.name,host:service.referer?.address||service.host,port:service.port};peers.set(service.name,d);onChange({type:"deviceFound",device:d}); });
+ browser.on("up", service => { const host=String(service.referer?.address||service.host||"").split("%")[0]; if(service.name===os.hostname() || localAddresses.has(host)) return; const d={name:service.name,host,port:service.port};peers.set(service.name,d);onChange({type:"deviceFound",device:d}); });
  browser.on("down", service => { peers.delete(service.name);onChange({type:"deviceLost",device:{name:service.name}}); });
  return Array.from(peers.values());
 }
