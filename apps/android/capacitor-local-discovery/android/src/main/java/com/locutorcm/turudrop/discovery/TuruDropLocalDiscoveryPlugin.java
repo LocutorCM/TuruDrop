@@ -120,6 +120,15 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
         }
     }
 
+    @PluginMethod public void cancelReceive(PluginCall call) {
+        String token = call.getString("token", "");
+        OutputStream output = receiveOutputs.remove(token);
+        Uri uri = receiveUris.remove(token);
+        try { if (output != null) output.close(); } catch (Exception ignored) {}
+        try { if (uri != null) getContext().getContentResolver().delete(uri, null, null); } catch (Exception ignored) {}
+        call.resolve();
+    }
+
     @PluginMethod public void finishReceive(PluginCall call) {
         String token = call.getString("token", "");
         OutputStream output = receiveOutputs.remove(token);
