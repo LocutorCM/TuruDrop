@@ -173,6 +173,7 @@
   }
   function saveReceived(item) {
     try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
+    addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
     if (item.savedPath) status("sendStatus", "Archivo guardado: " + item.savedPath);
     else if (item.blob) {
       const file = new File([item.blob], item.name || "archivo", { type: item.mime || item.blob.type || "application/octet-stream" });
@@ -186,7 +187,6 @@
       }
       status("sendStatus", "Archivo recibido. Pulsa Guardar / Elegir ubicación.");
     }
-    addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
     go("recibir");
   }
 
