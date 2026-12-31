@@ -73,14 +73,15 @@
         if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 10 GB.");continue;}
         try{
           $("progress").hidden=false;$("bar").style.width="0%";
+          showCancelButton(true);
           status("sendStatus","Esperando aceptación de "+target+": "+file.name);
           await engine.sendFile(file,target,fraction=>{const pct=Math.round(fraction*100);$("bar").style.width=pct+"%";status("sendStatus","Enviando "+file.name+" · "+pct+"%");});
           status("sendStatus","Transferencia completada: "+file.name);
           addRecentContact(target);showCancelButton(false);
           addHistory(file.name,"Enviado a "+target);
-        }catch(error){status("sendStatus",error.message);break;}
+        }catch(error){showCancelButton(false);status("sendStatus",error.message);break;}
       }
-    }catch(error){status("sendStatus",error.message);}
+    }catch(error){showCancelButton(false);status("sendStatus",error.message);}
     setTimeout(()=>{$("progress").hidden=true;$("bar").style.width="0%";},1200);
   }
   $("file").addEventListener("change",event=>{const files=Array.from(event.target.files||[]);event.target.value="";transferSelected(files);});
