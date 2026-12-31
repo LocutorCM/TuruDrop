@@ -329,7 +329,7 @@
             const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + safeName;
             const handle = await folder.getFileHandle(storedName, { create: true });
             const writable = await handle.createWritable();
-            receiving.opfs = { handle, writable };
+            receiving.opfs = { handle, writable, folder, storedName };
           } else if (msg.size > 2 * 1024 * 1024 * 1024) {
             throw new Error("Este navegador no ofrece almacenamiento de archivos por bloques. Para archivos mayores de 2 GB se necesita almacenamiento del sistema compatible.");
           }
@@ -352,7 +352,7 @@
           } else if (completed.opfs) {
             await completed.opfs.writable.close();
             const file = await completed.opfs.handle.getFile();
-            emit("received", { ...completed, chunks: undefined, opfs: undefined, file, fileHandle: completed.opfs.handle });
+            emit("received", { ...completed, chunks: undefined, opfs: undefined, file, fileHandle: { folder: completed.opfs.folder, name: completed.opfs.storedName } });
           } else {
             const blob = new Blob(completed.chunks, { type: completed.mime });
             emit("received", { ...completed, blob });
