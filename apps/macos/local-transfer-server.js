@@ -1,6 +1,67 @@
-const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os");
-const MAX=2*1024*1024*1024,PORT=47831;let server, onReceived = () => {}, onRequest = async () => true;
-const safe=n=>String(n||"archivo").replace(/[\\/:*?"<>|]/g,"_").slice(0,180)||"archivo";
-function start(callback=()=>{}, requestCallback=async()=>true){onReceived=callback;onRequest=requestCallback;if(server)return Promise.resolve(PORT);server=http.createServer(async (req,res)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","POST, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-TuruDrop-Name");if(req.method==="OPTIONS"){res.writeHead(204);return res.end();}if(req.method!=="POST"||req.url!=="/upload"){res.writeHead(404);return res.end("Not found");}const size=Number(req.headers["content-length"]||0);if(!Number.isSafeInteger(size)||size<0||size>MAX){res.writeHead(413);return res.end("Invalid size");}const name=safe(decodeURIComponent(req.headers["x-turudrop-name"]||"archivo"));let approved=false;try{approved=await onRequest({name,size,host:req.socket.remoteAddress});}catch{}if(!approved){res.writeHead(403);return res.end("Transferencia rechazada o expirada");}const folder=path.join(os.homedir(),"Downloads","TuruDrop");fs.mkdirSync(folder,{recursive:true});const dest=path.join(folder,Date.now()+"-"+name);const out=fs.createWriteStream(dest,{flags:"wx"});let received=0,failed=false;req.on("data",b=>{received+=b.length;if(received>size||received>MAX){failed=true;req.destroy();out.destroy();}});req.pipe(out);out.on("finish",()=>{if(!failed&&received===size){res.writeHead(201,{"Content-Type":"application/json"});onReceived({name:path.basename(dest),size:received,path:dest});res.end(JSON.stringify({ok:true,name:path.basename(dest),size:received}));}else{fs.rm(dest,{force:true},()=>{});if(!res.headersSent){res.writeHead(400);res.end("Incomplete upload");}}});out.on("error",()=>{if(!res.headersSent){res.writeHead(500);res.end("Write failed");}});});return new Promise((resolve,reject)=>{server.once("error",reject);server.listen(PORT,"0.0.0.0",()=>resolve(PORT));});}
-function stop(){return new Promise(resolve=>{if(!server)return resolve();server.close(()=>{server=null;resolve();});});}
-module.exports={start,stop,PORT};
+const http = require("node:http");
+const MAX_SIGNAL = 64 * 1024;
+const PORT = 47831;
+let server;
+const inbox = [];
+let onReceived = () => {};
+function start(callback = () => {}) {
+  onReceived = callback;
+  if (server) return Promise.resolve(PORT);
+  server = http.createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+    if (req.method === "GET" && req.url === "/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: true, transport: "webrtc-signaling-only", fileStorage: false }));
+    }
+    if (req.method === "GET" && req.url === "/poll") {
+      const batch = inbox.splice(0, 100);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(batch));
+    }
+    if (req.method === "POST" && req.url === "/signal") {
+      let body = "";
+      let tooLarge = false;
+      req.on("data", chunk => {
+        body += chunk.toString("utf8");
+        if (Buffer.byteLength(body, "utf8") > MAX_SIGNAL) { tooLarge = true; req.destroy(); }
+      });
+      req.on("end", () => {
+        if (tooLarge) return;
+        try {
+          const message = JSON.parse(body);
+          if (!message || typeof message.type !== "string" || !["offer", "answer", "ice", "transfer-request", "transfer-response", "cancel"].includes(message.type)) {
+            res.writeHead(400); return res.end("Invalid signal");
+          }
+          const host = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+          const port = Number(message._replyPort);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) { res.writeHead(400); return res.end("Invalid reply port"); }
+          delete message._replyPort;
+          message._sourceHost = host;
+          message._sourcePort = port;
+          if (inbox.length >= 500) { res.writeHead(429); return res.end("Signal queue full"); }
+          inbox.push(message);
+          res.writeHead(202, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        } catch { res.writeHead(400); res.end("Invalid JSON"); }
+      });
+      return;
+    }
+    res.writeHead(404); res.end("Not found");
+  });
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, "0.0.0.0", () => resolve(PORT));
+  });
+}
+function stop() {
+  inbox.length = 0;
+  return new Promise(resolve => {
+    if (!server) return resolve();
+    server.close(() => { server = null; resolve(); });
+  });
+}
+module.exports = { start, stop, PORT };
