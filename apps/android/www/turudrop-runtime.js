@@ -244,7 +244,7 @@
 
   window.sendById = async function() {
     const id = ($("remoteId")?.value || "").trim().toUpperCase().replace(/[‐‑‒–—−]/g, "-").replace(/\s+/g, "");
-    if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "ID inválido. Usa TURU-XXXX-XXXX o un ID personalizado de hasta 29 caracteres.");
+    if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "ID inválido. Usa TURU-XXXX-XXXX o un ID personalizado de hasta 30 caracteres.");
     if (id === $("myId")?.textContent) return status("idStatus", "Ese es tu propio ID.");
     if (!connected) await register();
     if (!connected) return;
