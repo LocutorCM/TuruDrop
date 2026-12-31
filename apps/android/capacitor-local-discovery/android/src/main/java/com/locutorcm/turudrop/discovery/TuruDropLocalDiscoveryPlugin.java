@@ -36,6 +36,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener discovery;
     private NsdManager.RegistrationListener registration;
+    private volatile String ownServiceName;
     private WifiManager.MulticastLock lock;
     private final Map<String, NsdServiceInfo> resolving = new ConcurrentHashMap<>();
     private final ArrayDeque<JSONObject> inbox = new ArrayDeque<>();
@@ -111,6 +112,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
                 public void onServiceFound(NsdServiceInfo service) {
                     if (!TYPE.equals(service.getServiceType())) return;
                     String key = service.getServiceName();
+                    if (key.equals(ownServiceName)) return;
                     if (resolving.putIfAbsent(key, service) != null) return;
                     if (Build.VERSION.SDK_INT >= 34) {
                         nsd.registerServiceInfoCallback(service, getContext().getMainExecutor(), new NsdManager.ServiceInfoCallback() {
@@ -178,14 +180,14 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
         info.setServiceType(TYPE);
         info.setPort(port);
         registration = new NsdManager.RegistrationListener() {
-            public void onServiceRegistered(NsdServiceInfo service) { call.resolve(); }
+            public void onServiceRegistered(NsdServiceInfo service) { ownServiceName = service.getServiceName(); call.resolve(); }
             public void onRegistrationFailed(NsdServiceInfo service, int error) {
                 registration = null;
                 stopServer();
                 call.reject("No se pudo publicar el dispositivo: " + error);
             }
-            public void onServiceUnregistered(NsdServiceInfo service) {}
-            public void onUnregistrationFailed(NsdServiceInfo service, int error) {}
+            public void onServiceUnregistered(NsdServiceInfo service) { ownServiceName = null; }
+            public void onUnregistrationFailed(NsdServiceInfo service, int error) { ownServiceName = null; }
         };
         nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration);
     }
