@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("TuruDropNative", {
   beginReceive: (name, askLocation = true) => ipcRenderer.invoke("turudrop:receive-begin", name, askLocation),
   appendReceive: (token, bytes) => ipcRenderer.invoke("turudrop:receive-append", token, bytes),
   finishReceive: token => ipcRenderer.invoke("turudrop:receive-finish", token),
+  cancelReceive: token => ipcRenderer.invoke("turudrop:receive-cancel", token),  finishReceive: token => ipcRenderer.invoke("turudrop:receive-finish", token),
   startLocalDiscovery: () => ipcRenderer.invoke("turudrop:local-discovery-start"),
   startBluetoothDiscovery: () => ipcRenderer.invoke("turudrop:bluetooth-start"),
   stopBluetoothDiscovery: () => ipcRenderer.invoke("turudrop:bluetooth-stop"),
