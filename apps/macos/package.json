@@ -15,14 +15,26 @@
   "build": {
     "appId": "com.locutorcm.turudrop",
     "productName": "TuruDrop",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "renderer/**/*", "../../web/**/*"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*"
+    ],
     "mac": {
-      "target": ["dmg"],
-      "arch": ["x64"],
+      "target": [
+        "dmg"
+      ],
+      "arch": [
+        "x64"
+      ],
       "minimumSystemVersion": "10.15.0",
       "category": "public.app-category.utilities"
     },
-    "dmg": { "sign": false }
+    "dmg": {
+      "sign": false
+    }
   }
 }
