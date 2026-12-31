@@ -7,12 +7,12 @@
   let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve;
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
-  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve();
+  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', registerResolve = null;
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
   const sendSignal = data => {
-    if (localTransport) {
+    if (activeTransport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
       const payload = { ...data, _replyPort: localTransport.ownPort };
       localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
@@ -25,11 +25,13 @@
     socket.send(JSON.stringify(data));
   };
   function connect(id) {
+    activeTransport = 'internet';
     ownId = String(id).toUpperCase();
     if (!SIGNAL_URL) throw new Error("Falta configurar TURUDROP_SIGNAL_URL (WSS) para TuruDrop ID.");
     return new Promise((resolve, reject) => {
       socket = new WebSocket(SIGNAL_URL);
-      const timeout = setTimeout(() => reject(new Error("Tiempo agotado conectando con señalización")), 12000);
+      registerResolve = resolve;
+      const timeout = setTimeout(() => { registerResolve = null; reject(new Error("Tiempo agotado conectando con señalización")); }, 12000);
       socket.onopen = () => sendSignal({ type: "register", id: ownId });
       socket.onmessage = event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
@@ -39,15 +41,16 @@
       socket.onclose = () => emit("offline", {});
     });
   }
-  async function processSignal(msg) {
+  async function processSignal(msg, viaLocal = false) {
     try {
-      if (localTransport && msg._sourceHost) {
+      activeTransport = viaLocal ? 'local' : 'internet';
+      if (viaLocal && localTransport && msg._sourceHost) {
         localTransport.remoteHost = msg._sourceHost;
         localTransport.remotePort = Number(msg._sourcePort || 47831);
       }
       if (msg.type === "registered") {
         if (!msg.ok) emit("error", { message: msg.error || "No se pudo registrar el ID" });
-        else emit("online", { id: ownId });
+        else { emit("online", { id: ownId }); if (registerResolve) { const done = registerResolve; registerResolve = null; done(msg); } }
       } else if (msg.type === "lookup") emit("lookup", msg);
       else if (msg.type === "offer") await receiveOffer(msg);
       else if (msg.type === "answer") {
@@ -75,7 +78,7 @@
       const response = await fetch("http://127.0.0.1:" + localTransport.ownPort + "/poll", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const messages = await response.json();
-      for (const msg of messages) await processSignal(msg);
+      for (const msg of messages) await processSignal(msg, true);
     } catch (error) {
       emit("error", { message: "Se perdió el canal de señalización Wi-Fi: " + error.message });
     } finally {
@@ -89,6 +92,7 @@
     pollLocalSignals();
   }
   async function connectNearby(device, ownPort) {
+    activeTransport = 'local';
     if (!device || !device.host || !device.port) throw new Error("Dispositivo Wi-Fi inválido");
     if (peer) { try { channel?.close(); peer.close(); } catch {} }
     pendingIce = [];
