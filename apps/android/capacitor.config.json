@@ -3,6 +3,6 @@
   "appName": "TuruDrop",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "http"
   }
 }
