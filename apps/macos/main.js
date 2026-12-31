@@ -1,6 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const { randomUUID } = require("node:crypto");
+const receiveStreams = new Map();
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -31,6 +33,31 @@ app.whenReady().then(() => {
     return result.canceled ? [] : result.filePaths;
   });
   ipcMain.handle("turudrop:open-path", async (_event, filePath) => shell.openPath(filePath));
+  ipcMain.handle("turudrop:receive-begin", async (_event, name) => {
+    const folder = path.join(app.getPath("downloads"), "TuruDrop");
+    fs.mkdirSync(folder, { recursive: true });
+    const safe = String(name || "archivo").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 180);
+    const filePath = path.join(folder, Date.now() + "-" + safe);
+    const token = randomUUID();
+    const stream = fs.createWriteStream(filePath, { flags: "wx" });
+    receiveStreams.set(token, { stream, filePath });
+    await new Promise((resolve, reject) => { stream.once("open", resolve); stream.once("error", reject); });
+    return token;
+  });
+  ipcMain.handle("turudrop:receive-append", async (_event, token, bytes) => {
+    const entry = receiveStreams.get(token);
+    if (!entry) throw new Error("Destino de archivo no encontrado");
+    const buffer = Buffer.from(bytes);
+    if (!entry.stream.write(buffer)) await new Promise(resolve => entry.stream.once("drain", resolve));
+    return true;
+  });
+  ipcMain.handle("turudrop:receive-finish", async (_event, token) => {
+    const entry = receiveStreams.get(token);
+    if (!entry) throw new Error("Destino de archivo no encontrado");
+    await new Promise((resolve, reject) => entry.stream.end(error => error ? reject(error) : resolve()));
+    receiveStreams.delete(token);
+    return entry.filePath;
+  });
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
