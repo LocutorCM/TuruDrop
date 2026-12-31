@@ -1,0 +1,40 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/android/**"
+      - "web/**"
+      - ".github/workflows/android-apk.yml"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/android/package.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Android dependencies
+        working-directory: apps/android
+        run: npm install
+      - name: Generate native Android project
+        working-directory: apps/android
+        run: npx cap add android
+      - name: Sync web assets
+        working-directory: apps/android
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: apps/android/android
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TuruDrop-Android-debug
+          path: apps/android/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
