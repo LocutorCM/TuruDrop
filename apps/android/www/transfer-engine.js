@@ -4,7 +4,7 @@
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
-  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '';
+  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null;
@@ -14,7 +14,7 @@
   const sendSignal = (data, transport = peerTransport) => {
     if (transport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
-      const payload = { ...data, _replyPort: localTransport.ownPort, _fromId: ownId || 'TuruDrop local' };
+      const payload = { ...data, _replyPort: localTransport.ownPort, _fromId: localIdentity || ownId || 'TuruDrop local' };
       localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
       })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); })
@@ -88,7 +88,7 @@
     }
   }
   function listenNearby(ownPort) {
-    ownId = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
+    localIdentity = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
     localTransport = { ownPort: Number(ownPort), remoteHost: null, remotePort: null };
     if (localPollTimer) clearTimeout(localPollTimer);
     pollLocalSignals();
