@@ -148,7 +148,7 @@
   engine.on("incoming", request => {
     incoming = request;
     const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB";
-    if ($("idToggle") && !$("idToggle").checked) {
+    if (request.transport !== "local" && $("idToggle") && !$("idToggle").checked) {
       engine.respondIncoming(false); incoming = null;
       status("sendStatus", "Solicitud rechazada: TuruDrop ID está desactivado.");
       return;
