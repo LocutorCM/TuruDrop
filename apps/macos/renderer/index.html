@@ -67,7 +67,7 @@ input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid rgb
 <div class="row"><div><b>Visible en WiFi local</b><small>El Android cercano puede encontrarte</small></div><label class="switch"><input type="checkbox" id="wifiToggle" checked onchange="updateSettings()"><span class="slider"></span></label></div>
 <div class="row"><div><b>Recibir por TuruDrop ID</b><small>Por internet con tu ID</small></div><label class="switch"><input type="checkbox" id="idToggle" checked onchange="updateSettings()"><span class="slider"></span></label></div>
 <div class="row"><div><b>Pedir aceptación</b><small>Como AirDrop, antes de recibir</small></div><label class="switch"><input type="checkbox" id="acceptToggle" checked onchange="updateSettings()"><span class="slider"></span></label></div>
-<div class="row"><div><b>Guardar en Descargas</b><small>Carpeta TuruDrop</small></div><label class="switch"><input type="checkbox" id="saveToggle" checked onchange="updateSettings()"><span class="slider"></span></label></div></div><div class="card"><b>Estado</b><p class="muted" id="settingsStatus"></p></div></section>
+<div class="row"><div><b>Guardar en Descargas</b><small>Carpeta TuruDrop</small></div><label class="switch"><input type="checkbox" id="saveToggle" onchange="updateSettings()"><span class="slider"></span></label></div></div><div class="card"><b>Estado</b><p class="muted" id="settingsStatus"></p></div></section>
 </main>
 <aside class="right"><h2 style="font-size:21px">Dispositivos cercanos</h2><div class="radar"><div class="sweep"></div><div class="center">💻</div></div>
 <p class="muted" id="search" style="text-align:center">Buscando en tu WiFi...</p>
