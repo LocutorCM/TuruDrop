@@ -114,6 +114,7 @@
         if (["failed", "closed"].includes(state.state)) { clearTimeout(timer); stop(); reject(new Error("Falló el canal cifrado Wi-Fi; verifica que ambos estén en la misma red.")); }
       });
     });
+    await waitForChannelOpen();
     return true;
   }
   function setupPeer(to, initiator) {
@@ -134,6 +135,15 @@
     channel.onclose = () => emit("channel-close", {});
     channel.onerror = () => emit("error", { message: "Error en el canal de transferencia" });
     channel.onmessage = e => { incomingQueue = incomingQueue.then(() => handleData(e.data)).catch(error => emit("error", { message: error.message || "Error recibiendo archivo" })); };
+  }
+  async function waitForChannelOpen(timeoutMs = 12000) {
+    if (channel?.readyState === "open") return true;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { stopOpen(); stopError(); reject(new Error("El canal de archivos no terminó de abrir")); }, timeoutMs);
+      const stopOpen = on("channel-open", () => { clearTimeout(timer); stopOpen(); stopError(); resolve(); });
+      const stopError = on("error", error => { clearTimeout(timer); stopOpen(); stopError(); reject(new Error(error.message || "Falló el canal de archivos")); });
+    });
+    return true;
   }
   async function lookup(id) {
     const to = String(id).toUpperCase();
@@ -161,6 +171,7 @@
         if (["failed", "closed"].includes(s.state)) { clearTimeout(timer); stop(); reject(new Error("La conexión directa falló; puede requerirse TURN.")); }
       });
     });
+    await waitForChannelOpen();
     return true;
   }
   async function receiveOffer(msg) {
