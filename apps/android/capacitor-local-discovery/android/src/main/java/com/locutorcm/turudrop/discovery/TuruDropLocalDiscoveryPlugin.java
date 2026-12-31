@@ -214,6 +214,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
             "Access-Control-Allow-Origin: *\r\n" +
             "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
             "Access-Control-Allow-Headers: Content-Type\r\n" +
+            "Access-Control-Allow-Private-Network: true\r\n" +
             "Content-Type: application/json; charset=utf-8\r\n" +
             "Cache-Control: no-store\r\n" +
             "Content-Length: " + bytes.length + "\r\n" +
