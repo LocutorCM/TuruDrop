@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
+const localDiscovery = require("./local-discovery");
 const receiveStreams = new Map();
 
 function createWindow() {
@@ -33,6 +34,12 @@ app.whenReady().then(() => {
     return result.canceled ? [] : result.filePaths;
   });
   ipcMain.handle("turudrop:open-path", async (_event, filePath) => shell.openPath(filePath));
+  ipcMain.handle("turudrop:local-discovery-start", async () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    localDiscovery.startDiscovery(event => { if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-device", event); });
+    return { started: true };
+  });
+  ipcMain.handle("turudrop:local-discovery-stop", async () => { localDiscovery.stopDiscovery(); return { stopped: true }; });
   ipcMain.handle("turudrop:receive-begin", async (_event, name) => {
     const folder = path.join(app.getPath("downloads"), "TuruDrop");
     fs.mkdirSync(folder, { recursive: true });
@@ -61,4 +68,5 @@ app.whenReady().then(() => {
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
+app.on("before-quit", () => localDiscovery.close());
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
