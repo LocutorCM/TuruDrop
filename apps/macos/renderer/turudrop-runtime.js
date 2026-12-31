@@ -87,14 +87,28 @@
     for (const file of files) {
       if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
       status("sendStatus", "Enviando por Wi-Fi a " + selectedNearby.name + ": " + file.name);
-      const response = await fetch("http://" + selectedNearby.host + ":" + selectedNearby.port + "/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream", "X-TuruDrop-Name": encodeURIComponent(file.name) },
-        body: file
+      $("prog") && ($("prog").style.display = "block");
+      const result = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "http://" + selectedNearby.host + ":" + selectedNearby.port + "/upload");
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.setRequestHeader("X-TuruDrop-Name", encodeURIComponent(file.name));
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) {
+            const percent = Math.round(event.loaded / event.total * 100);
+            $("bar") && ($("bar").style.width = percent + "%");
+            status("sendStatus", "Enviando por Wi-Fi: " + file.name + " · " + percent + "%");
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(xhr.status === 403 ? "El destinatario rechazó la transferencia." : "Error de transferencia local (HTTP " + xhr.status + ")."));
+          try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error("Respuesta inválida del dispositivo receptor.")); }
+        };
+        xhr.onerror = () => reject(new Error("No se pudo alcanzar el dispositivo por Wi-Fi."));
+        xhr.send(file);
       });
-      if (!response.ok) throw new Error("El dispositivo rechazó la transferencia local (HTTP " + response.status + ").");
-      const result = await response.json();
       status("sendStatus", "Archivo enviado por Wi-Fi: " + file.name + " (" + result.size + " bytes).");
+      setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 800);
       addHistory("📡", file.name, "Transferencia local a " + selectedNearby.name);
     }
   }
