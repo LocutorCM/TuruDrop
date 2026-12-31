@@ -102,7 +102,7 @@ wss.on("connection", ws => {
     if (msg.type === "transfer-request") {
       if (typeof msg.transferId !== "string" || msg.transferId.length > 80 ||
           typeof msg.name !== "string" || !msg.name.trim() || msg.name.length > 240 ||
-          !Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > 2 * 1024 * 1024 * 1024) {
+          !Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > 10 * 1024 * 1024 * 1024) {
         return send(ws, { type: "error", message: "Metadatos de transferencia inválidos" });
       }
     }
