@@ -57,7 +57,7 @@ input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid rgb
 <section class="view active" id="v-enviar"><h2>Enviar archivos</h2><p class="muted">Por WiFi local sin internet, o por TuruDrop ID con internet.</p>
 <div class="drop" id="drop"><div><div style="font-size:58px">☁️⬆️</div><h3>Arrastra archivos aquí</h3><p class="muted">Se enviarán al Android cercano</p><button class="btn" onclick="event.stopPropagation();pick('local')">Seleccionar y enviar por WiFi</button></div></div>
 <div class="card"><h2 style="font-size:22px">🌐 Enviar por TuruDrop ID</h2><p class="muted">Escribe el ID de la otra persona, aunque no esté en tu WiFi.</p>
-<input type="text" id="remoteId" placeholder="TURU-XXXX-XXXX" maxlength="14"><button class="btn full" onclick="sendById()">Conectar con ese ID</button><p class="status" id="idStatus"></p></div>
+<input type="text" id="remoteId" placeholder="TURU-XXXX-XXXX" maxlength="29" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn full" onclick="sendById()">Conectar con ese ID</button><p class="status" id="idStatus"></p></div>
 <div class="progress" id="prog"><div class="bar" id="bar"></div></div><p class="status" id="sendStatus"></p><input type="file" id="file" multiple hidden></section>
 <section class="view" id="v-id"><h2>Mi TuruDrop ID</h2><p class="muted">Compártelo para que te manden archivos por internet a esta Mac.</p>
 <div class="card"><div class="muted" style="text-align:center">💻 Mac de Emanuel</div><div class="myid" id="myId"></div><p class="status" style="text-align:center">● En línea por internet</p>
@@ -86,10 +86,10 @@ document.querySelectorAll(".nav").forEach(t=>t.onclick=()=>go(t.dataset.v));
 
 function selectDevice(){deviceSelected=!deviceSelected;$("deviceAndroid").classList.toggle("selected",deviceSelected);}
 function makeId(){let c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",a="",b="";for(let i=0;i<4;i++){a+=c[Math.floor(Math.random()*c.length)];b+=c[Math.floor(Math.random()*c.length)];}return "TURU-"+a+"-"+b;}
-function setId(id){localStorage.turuIdMac=id;$("myId").textContent=id;}
+function setId(id){localStorage.turuIdMac=id;$("myId").textContent=id;if(window.TuruDropIdentityChanged)window.TuruDropIdentityChanged();}
 setId(localStorage.turuIdMac||makeId());
 function newId(){if(confirm("¿Crear ID nuevo? El anterior dejará de funcionar."))setId(makeId());}
-function custom(){let v=$("customId").value.trim().toUpperCase();if(v.length<8){$("customStatus").textContent="Muy corto, mínimo 8 caracteres";return;}if(!v.startsWith("TURU-"))v="TURU-"+v;setId(v);$("customStatus").textContent="✅ ID guardado: "+v;}
+function custom(){let v=$("customId").value.trim().toUpperCase().replace(/[‐‑‒–—−]/g,"-").replace(/\s+/g,"");if(!v.startsWith("TURU-"))v="TURU-"+v;if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(v)){$("customStatus").textContent="ID inválido. Usa TURU-XXXX-XXXX o hasta 29 caracteres.";return;}setId(v);$("customStatus").textContent="ID guardado; registrando en internet: "+v;}
 async function copyId(){try{await navigator.clipboard.writeText($("myId").textContent);alert("ID copiado");}catch(e){prompt("Copia tu ID",$("myId").textContent);}}
 async function shareId(){let t="Mándame archivos por TuruDrop, mi ID es "+$("myId").textContent;if(navigator.share)await navigator.share({text:t});else prompt("Comparte tu ID",t);}
 function pick(m){if(m==="local"&&!deviceSelected){alert("Primero selecciona el Android");return;}mode=m;$("file").click();}
