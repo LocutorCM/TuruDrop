@@ -318,10 +318,25 @@
       if (msg.kind === "transfer-complete" || msg.kind === "transfer-error") { settleCompletion(msg); return; }
       if (msg.kind === "file-start") {
         if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message: "Metadatos de archivo inválidos" })); return emit("error", { message: "Metadatos de archivo inválidos" }); }
-        receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
-        if (window.TuruDropNative?.beginReceive) {
-          try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
-          catch (error) { const message = "No se pudo crear el archivo de destino: " + error.message; try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {} emit("error", { message }); receiving = null; return; }
+        receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null, opfs: null };
+        try {
+          if (window.TuruDropNative?.beginReceive) {
+            receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime);
+          } else if (navigator.storage?.getDirectory) {
+            const root = await navigator.storage.getDirectory();
+            const folder = await root.getDirectoryHandle("TuruDrop", { create: true });
+            const safeName = String(msg.name || "archivo").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 160);
+            const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + safeName;
+            const handle = await folder.getFileHandle(storedName, { create: true });
+            const writable = await handle.createWritable();
+            receiving.opfs = { handle, writable };
+          } else if (msg.size > 2 * 1024 * 1024 * 1024) {
+            throw new Error("Este navegador no ofrece almacenamiento de archivos por bloques. Para archivos mayores de 2 GB se necesita almacenamiento del sistema compatible.");
+          }
+        } catch (error) {
+          const message = "No se pudo preparar el almacenamiento para recibir el archivo: " + error.message;
+          try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {}
+          emit("error", { message }); receiving = null; return;
         }
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
@@ -334,6 +349,10 @@
           if (completed.sink && window.TuruDropNative?.finishReceive) {
             const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
             emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
+          } else if (completed.opfs) {
+            await completed.opfs.writable.close();
+            const file = await completed.opfs.handle.getFile();
+            emit("received", { ...completed, chunks: undefined, opfs: undefined, file });
           } else {
             const blob = new Blob(completed.chunks, { type: completed.mime });
             emit("received", { ...completed, blob });
@@ -362,6 +381,7 @@
     if (expected.some((v, i) => v !== actual[i])) return failReceiving("Falló la verificación de integridad de un bloque");
     try {
       if (receiving.sink && window.TuruDropNative?.appendReceive) await window.TuruDropNative.appendReceive(receiving.sink, chunk);
+      else if (receiving.opfs) await receiving.opfs.writable.write(chunk);
       else receiving.chunks.push(chunk);
     } catch (error) {
       failReceiving("Error guardando un bloque del archivo: " + error.message);
