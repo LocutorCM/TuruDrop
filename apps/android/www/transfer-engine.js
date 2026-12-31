@@ -200,7 +200,7 @@
   }
   function receiveRequest(msg) {
     incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
-    emit("incoming", { ...msg });
+    emit("incoming", { ...msg, verificationCode });
   }
   async function waitForAccept(timeoutMs = 120000) {
     return new Promise((resolve, reject) => {
@@ -216,7 +216,7 @@
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
     const accepted = waitForAccept();
-    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream", verificationCode });
+    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
     await accepted;
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
