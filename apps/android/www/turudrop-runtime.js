@@ -6,6 +6,8 @@
   let remoteTarget = "";
   let connected = false;
   let incoming = null;
+  let localIncoming = null;
+  let localPlugin = null;
   const MAX = 2 * 1024 * 1024 * 1024;
   const signalUrl = window.TURUDROP_SIGNAL_URL || "";
 
@@ -62,8 +64,15 @@
       } else {
         const cap = window.Capacitor;
         const plugin = cap?.Plugins?.TuruDropLocalDiscovery;
+        localPlugin = plugin;
         if (!plugin) throw new Error("No se encontró el módulo nativo Wi-Fi. Instala la versión Android actualizada.");
         await plugin.addListener("fileReceived", localFileReceived);
+        await plugin.addListener("incomingLocal", request => {
+          localIncoming = request;
+          status("incomingText", request.name + " · " + (request.size / 1048576).toFixed(2) + " MB · " + request.host);
+          const modal = $("modal");
+          if (modal) { const heading = modal.querySelector("h2"); if (heading) heading.textContent = "Solicitud por Wi-Fi local"; modal.classList.add("show"); }
+        });
         await plugin.addListener("deviceFound", addNearby);
         await plugin.addListener("deviceLost", removeNearby);
         await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
@@ -219,14 +228,25 @@
     setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 900);
   };
 
-  window.accept = function() {
+  window.accept = async function() {
+    if (localIncoming && localPlugin) {
+      const request = localIncoming; localIncoming = null;
+      try { await localPlugin.respondToIncoming({ id: request.id, accepted: true }); status("sendStatus", "Aceptaste la transferencia local."); }
+      catch (error) { status("sendStatus", error.message); }
+      $("modal")?.classList.remove("show"); return;
+    }
     if (!incoming) return;
     engine.respondIncoming(true);
     incoming = null;
     $("modal")?.classList.remove("show");
     status("sendStatus", "Transferencia aceptada. Recibiendo archivo...");
   };
-  window.reject = function() {
+  window.reject = async function() {
+    if (localIncoming && localPlugin) {
+      const request = localIncoming; localIncoming = null;
+      try { await localPlugin.respondToIncoming({ id: request.id, accepted: false }); } catch (error) { status("sendStatus", error.message); }
+      $("modal")?.classList.remove("show"); status("sendStatus", "Rechazaste la transferencia local."); return;
+    }
     if (!incoming) return;
     engine.respondIncoming(false);
     addHistory("🚫", incoming.name || "Transferencia", "Rechazada");
