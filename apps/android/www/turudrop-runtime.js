@@ -93,7 +93,7 @@
         await plugin.addListener("fileReceived", localFileReceived);
         await plugin.addListener("incomingLocal", request => {
           localIncoming = request;
-          status("incomingText", request.name + " · " + (request.size / 1048576).toFixed(2) + " MB · " + request.host);
+          status("incomingText", request.name + " · " + (request.size / 1048576).toFixed(2) + " MB · " + (request.from || "Dispositivo cercano"));
           const modal = $("modal");
           if (modal) { const heading = modal.querySelector("h2"); if (heading) heading.textContent = "Solicitud por Wi-Fi local"; modal.classList.add("show"); }
         });
