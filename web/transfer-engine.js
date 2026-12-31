@@ -9,6 +9,34 @@
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null, registerReject = null;
   const listeners = new Map();
+  let receiveWorker = null, receiveWorkerSequence = 0;
+  const receiveWorkerPending = new Map();
+  function requestReceiveWorker(action, id, payload = {}, transfer = []) {
+    if (!receiveWorker) {
+      receiveWorker = new Worker("/receive-worker.js");
+      receiveWorker.onmessage = event => {
+        const data = event.data || {}, pending = receiveWorkerPending.get(data.requestId);
+        if (!pending) return;
+        receiveWorkerPending.delete(data.requestId);
+        if (data.ok) pending.resolve(data);
+        else pending.reject(new Error(data.error || "Error de almacenamiento local."));
+      };
+      receiveWorker.onerror = event => {
+        for (const pending of receiveWorkerPending.values()) pending.reject(new Error(event.message || "Falló el trabajador de almacenamiento."));
+        receiveWorkerPending.clear(); receiveWorker = null;
+      };
+    }
+    const requestId = ++receiveWorkerSequence;
+    return new Promise((resolve, reject) => {
+      receiveWorkerPending.set(requestId, { resolve, reject });
+      try { receiveWorker.postMessage({ requestId, action, id, ...payload }, transfer); }
+      catch (error) { receiveWorkerPending.delete(requestId); reject(error); }
+    });
+  }
+  async function cleanupReceivedFile(fileId) {
+    if (!fileId || !receiveWorker) return;
+    await requestReceiveWorker("remove", fileId);
+  }
   async function refreshIceServers() {
     if (!SIGNAL_URL) return;
     const endpoint = SIGNAL_URL.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\/+$/, "") + "/ice-servers";
@@ -303,7 +331,9 @@
     const transferId = current?.transferId;
     if (transferId) { try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId, message })); } catch {} }
     receiving = null;
-    if (current?.opfs) {
+    if (current?.opfs?.worker) {
+      requestReceiveWorker("abort", current.opfs.id).catch(() => {});
+    } else if (current?.opfs) {
       Promise.resolve(current.opfs.writable.abort?.()).catch(() => {}).finally(() => current.opfs.folder.removeEntry(current.opfs.storedName).catch(() => {}));
     }
     emit("error", { message });
@@ -336,8 +366,11 @@
               if (typeof handle.createWritable === "function") {
                 const writable = await handle.createWritable();
                 receiving.opfs = { handle, writable, folder, storedName };
+              } else if (typeof Worker === "function") {
+                await requestReceiveWorker("open", msg.transferId, { name: msg.name });
+                receiving.opfs = { worker: true, id: msg.transferId };
               } else if (msg.size > 2 * 1024 * 1024 * 1024) {
-                throw new Error("Este Safari no admite escritura por bloques para archivos de 10 GB. Actualiza iOS/Safari a una versión compatible.");
+                throw new Error("Este navegador no admite almacenamiento por bloques para archivos de 10 GB.");
               }
             } catch (storageError) {
               if (msg.size > 2 * 1024 * 1024 * 1024) throw storageError;
@@ -362,6 +395,9 @@
           if (completed.sink && window.TuruDropNative?.finishReceive) {
             const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
             emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
+          } else if (completed.opfs?.worker) {
+            const result = await requestReceiveWorker("finish", completed.opfs.id);
+            emit("received", { ...completed, chunks: undefined, opfs: undefined, file: result.file, fileId: completed.opfs.id });
           } else if (completed.opfs) {
             await completed.opfs.writable.close();
             const file = await completed.opfs.handle.getFile();
@@ -392,18 +428,20 @@
     const chunk = data.slice(36);
     const actual = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
     if (expected.some((v, i) => v !== actual[i])) return failReceiving("Falló la verificación de integridad de un bloque");
+    const chunkLength = chunk.byteLength;
     try {
       if (receiving.sink && window.TuruDropNative?.appendReceive) await window.TuruDropNative.appendReceive(receiving.sink, chunk);
+      else if (receiving.opfs?.worker) await requestReceiveWorker("write", receiving.opfs.id, { buffer: chunk }, [chunk]);
       else if (receiving.opfs) await receiving.opfs.writable.write(chunk);
       else receiving.chunks.push(chunk);
     } catch (error) {
       failReceiving("Error guardando un bloque del archivo: " + error.message);
       return;
     }
-    receiving.size += chunk.byteLength;
+    receiving.size += chunkLength;
     emit("receive-progress", { received: receiving.size, total: receiving.expectedSize, fileSize: receiving.expectedSize });
   }
   function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
   function close() { if (localPollTimer) clearTimeout(localPollTimer); localTransport = null; localPollTimer = null; for (const [id, pending] of pendingCompletions) { clearTimeout(pending.timer); pending.reject(new Error("Transferencia cancelada.")); pendingCompletions.delete(id); } try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
-  window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
+  window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, close, on, MAX_FILE_SIZE, cleanupReceivedFile };
 })();
