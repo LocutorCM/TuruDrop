@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import CoreBluetooth
 
 final class TuruDropBLE: NSObject, CBCentralManagerDelegate, CBPeripheralManagerDelegate {
