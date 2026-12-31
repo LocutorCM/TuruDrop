@@ -4,45 +4,41 @@ Updated: 2026-12-30
 
 ## Implemented in the repository
 
-- Android Capacitor application and macOS Electron application, retaining the supplied interfaces.
+- Android Capacitor application and macOS Electron application.
 - Shared WebRTC transfer engine for TuruDrop ID and TuruDrop Cercano.
-- File bytes are sent through an ordered WebRTC DataChannel, protected in transit by DTLS. The signaling paths carry SDP, ICE candidates, and transfer metadata only.
-- 48 KiB chunks, DataChannel backpressure, SHA-256 verification per chunk, a 2 GiB per-file guard, receiver approval, and buffering for early ICE candidates.
-- Nearby discovery through Android NSD and macOS Bonjour.
-- Nearby-only signaling endpoints on each device: Android port 47832 and macOS port 47831. The endpoints accept bounded signaling messages and poll queues; the old plaintext /upload endpoint is disabled (Android returns HTTP 410 and macOS no longer implements it).
-- macOS receives WebRTC chunks through a native streaming file sink. Android uses the Capacitor Filesystem receiver adapter when available.
-- WebSocket signaling service and Render Blueprint. The signaling server forwards negotiation and metadata only; it does not receive or store file contents.
-- TuruDrop ID endpoint is configured in both apps as wss://turudrop-signaling.onrender.com.
+- File bytes travel through an ordered WebRTC DataChannel protected by DTLS. Signaling carries SDP, ICE candidates, and transfer metadata only.
+- 48 KiB chunks, DataChannel backpressure, SHA-256 verification per chunk, 2 GiB per-file guard, receiver approval, and buffering for early ICE candidates.
+- Nearby discovery through Android NSD, macOS Bonjour, and Bluetooth LE detection.
+- Nearby-only signaling endpoints on Android port 47832 and macOS port 47831.
+- macOS streams received chunks to a native file sink; Android uses the Capacitor Filesystem receiver adapter.
+- Sender-side completion now waits for a receiver acknowledgment after the destination file has been finalized. File-write and integrity errors are sent back to the sender.
+- Signaling server supports a `/ice-servers` endpoint. When `TURN_URLS` and `TURN_SHARED_SECRET` are configured, it generates one-hour coturn REST-style credentials and supplies TURN relay settings to both peers.
 
-## Important security qualification
+## Important limitations and security qualifications
 
-- **File contents on both paths use WebRTC DTLS encryption.** Nearby uses HTTP only for local SDP/ICE/metadata signaling; no file bytes are sent through that HTTP endpoint.
-- The apps now derive and display a six-digit comparison code from both DTLS fingerprints on the sender and receiver. Users must compare the displayed codes out-of-band before accepting. This is a manual safety check, not cryptographic enforcement: if users skip it, an active attacker able to impersonate or manipulate local signaling could attempt a man-in-the-middle attack.
-- TuruDrop ID signaling is protected by WSS to Render, but ID ownership is ephemeral and unauthenticated. IDs are connection handles, not permanent verified accounts.
-- STUN is configured. TURN is not configured; restrictive NAT/firewall networks may fail until a TURN relay and credentials are provided.
+- The six-digit code is derived from DTLS fingerprints and must be compared manually on both devices before accepting. The app does not enforce that comparison at protocol level.
+- TuruDrop ID ownership remains ephemeral and unauthenticated. IDs are connection handles, not verified permanent accounts.
+- TURN support is implemented but **not active until a TURN provider and its environment variables are configured on Render**. Without them, clients use STUN only and restrictive NAT/firewall networks may fail.
 - No cloud file storage or offline delivery queue is implemented. The recipient must be online.
-- The 2 GiB limit is a software guard, not a guarantee that every device has enough storage or memory.
+- The 2 GiB maximum is a software guard, not a guarantee that every device has enough storage or memory.
+- Bluetooth LE is detection-only; file contents still transfer over Wi-Fi/WebRTC.
 
 ## Remaining work before production readiness
 
-1. Build and test the new LAN WebRTC signaling path on physical Android and Mac devices in both directions.
-2. Add authenticated peer identity/pairing (for example, compare a short authentication string derived from the DTLS fingerprints before accepting a file).
-3. Verify the Render health endpoint and WSS registration from the actual apps.
-4. Configure TURN and credentials for restrictive networks.
-5. Test file integrity, accept/reject, 2 GiB transfers, disconnects, storage limits, and Android background behavior on physical devices.
-6. Add authenticated ownership for TuruDrop IDs.
+1. Install the newest APK and Intel DMG on physical devices and test Android-to-Mac and Mac-to-Android.
+2. Test TuruDrop ID between separate networks and verify the Render WSS registration.
+3. Provision a TURN provider, set `TURN_URLS` and `TURN_SHARED_SECRET` in Render, then test networks that block direct peer connections.
+4. Test file integrity, accept/reject, disconnects, storage limits, and Android background behavior.
+5. Add authenticated ownership/pairing for TuruDrop IDs.
+6. Enforce the DTLS fingerprint comparison before accepting files.
 7. Prepare signed release builds after functional and security tests pass.
 
 ## Render verification
 
-Configured endpoint: wss://turudrop-signaling.onrender.com
+Configured endpoint: `wss://turudrop-signaling.onrender.com`
 
-Health URL: https://turudrop-signaling.onrender.com/health. It has not been independently confirmed as healthy in this status update. A configured URL is not proof that the Render deployment is running.
+Health URL: `https://turudrop-signaling.onrender.com/health`. A configured URL is not proof that the deployment is running; verify its response and test registration from the actual apps.
 
 ## Build status
 
-Earlier successful builds:
-- [Android debug APK](https://github.com/LocutorCM/TuruDrop/actions/runs/52881006059)
-- [Intel macOS DMG](https://github.com/LocutorCM/TuruDrop/actions/runs/52881122462)
-
-Those builds predate the latest LAN WebRTC changes. New builds and physical-device tests are required. A successful build proves compilation only; it does not prove that discovery, signaling, or transfer works.
+Latest CI runs must be checked in GitHub Actions. A successful build proves compilation only; it does not prove that nearby discovery, Internet signaling, or file delivery works on physical devices.
