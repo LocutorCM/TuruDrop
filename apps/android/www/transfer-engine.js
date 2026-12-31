@@ -7,10 +7,20 @@
   let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve;
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
+  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve();
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
   const sendSignal = data => {
+    if (localTransport) {
+      if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
+      const payload = { ...data, _replyPort: localTransport.ownPort };
+      localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+      })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); })
+        .catch(error => emit("error", { message: "No se pudo enviar señal local: " + error.message }));
+      return;
+    }
     if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No hay conexión con el servicio de señalización");
     socket.send(JSON.stringify(data));
   };
@@ -21,36 +31,84 @@
       socket = new WebSocket(SIGNAL_URL);
       const timeout = setTimeout(() => reject(new Error("Tiempo agotado conectando con señalización")), 12000);
       socket.onopen = () => sendSignal({ type: "register", id: ownId });
-      socket.onmessage = async event => {
+      socket.onmessage = event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
-        if (msg.type === "registered") {
-          clearTimeout(timeout);
-          if (!msg.ok) return reject(new Error(msg.error || "No se pudo registrar el ID"));
-          resolve(msg);
-          emit("online", { id: ownId });
-        } else if (msg.type === "lookup") emit("lookup", msg);
-        else if (msg.type === "offer") await receiveOffer(msg);
-        else if (msg.type === "answer") {
-          if (peer) {
-            await peer.setRemoteDescription(msg.sdp);
-            for (const candidate of pendingIce.splice(0)) { try { await peer.addIceCandidate(candidate); } catch {} }
-          }
-        }
-        else if (msg.type === "ice") {
-          if (msg.candidate) {
-            if (peer?.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
-            else if (pendingIce.length < 256) pendingIce.push(msg.candidate);
-          }
-        }
-        else if (msg.type === "transfer-request") receiveRequest(msg);
-        else if (msg.type === "transfer-response") { if (pendingResolve && msg.transferId === pendingTransferId) { const done = pendingResolve; pendingResolve = null; done(msg); } }
-        else if (msg.type === "delivery") emit("delivery", msg);
-        else if (msg.type === "cancel") emit("cancel", msg);
-        else if (msg.type === "error") emit("error", msg);
+        processSignal(msg);
       };
       socket.onerror = () => { clearTimeout(timeout); reject(new Error("No se pudo conectar al servidor de señalización")); };
       socket.onclose = () => emit("offline", {});
     });
+  }
+  async function processSignal(msg) {
+    try {
+      if (localTransport && msg._sourceHost) {
+        localTransport.remoteHost = msg._sourceHost;
+        localTransport.remotePort = Number(msg._sourcePort || 47831);
+      }
+      if (msg.type === "registered") {
+        if (!msg.ok) emit("error", { message: msg.error || "No se pudo registrar el ID" });
+        else emit("online", { id: ownId });
+      } else if (msg.type === "lookup") emit("lookup", msg);
+      else if (msg.type === "offer") await receiveOffer(msg);
+      else if (msg.type === "answer") {
+        if (peer) {
+          await peer.setRemoteDescription(msg.sdp);
+          for (const candidate of pendingIce.splice(0)) { try { await peer.addIceCandidate(candidate); } catch {} }
+        }
+      } else if (msg.type === "ice") {
+        if (msg.candidate) {
+          if (peer?.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
+          else if (pendingIce.length < 256) pendingIce.push(msg.candidate);
+        }
+      } else if (msg.type === "transfer-request") receiveRequest(msg);
+      else if (msg.type === "transfer-response") {
+        if (pendingResolve && msg.transferId === pendingTransferId) { const done = pendingResolve; pendingResolve = null; done(msg); }
+      } else if (msg.type === "delivery") emit("delivery", msg);
+      else if (msg.type === "cancel") emit("cancel", msg);
+      else if (msg.type === "error") emit("error", msg);
+    } catch (error) { emit("error", { message: "Error procesando señal: " + error.message }); }
+  }
+  async function pollLocalSignals() {
+    if (!localTransport || localPolling) return;
+    localPolling = true;
+    try {
+      const response = await fetch("http://127.0.0.1:" + localTransport.ownPort + "/poll", { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const messages = await response.json();
+      for (const msg of messages) await processSignal(msg);
+    } catch (error) {
+      emit("error", { message: "Se perdió el canal de señalización Wi-Fi: " + error.message });
+    } finally {
+      localPolling = false;
+      if (localTransport) localPollTimer = setTimeout(pollLocalSignals, 250);
+    }
+  }
+  function listenNearby(ownPort) {
+    localTransport = { ownPort: Number(ownPort), remoteHost: null, remotePort: null };
+    if (localPollTimer) clearTimeout(localPollTimer);
+    pollLocalSignals();
+  }
+  async function connectNearby(device, ownPort) {
+    if (!device || !device.host || !device.port) throw new Error("Dispositivo Wi-Fi inválido");
+    if (peer) { try { channel?.close(); peer.close(); } catch {} }
+    pendingIce = [];
+    localTransport = { ownPort: Number(ownPort), remoteHost: device.host, remotePort: Number(device.port) };
+    if (localPollTimer) clearTimeout(localPollTimer);
+    pollLocalSignals();
+    remoteId = device.name || "TuruDrop local";
+    const p = setupPeer(remoteId, true);
+    const offer = await p.createOffer();
+    await p.setLocalDescription(offer);
+    sendSignal({ type: "offer", to: remoteId, sdp: p.localDescription });
+    await new Promise((resolve, reject) => {
+      if (p.connectionState === "connected") return resolve();
+      const timer = setTimeout(() => reject(new Error("No se pudo establecer el canal cifrado Wi-Fi")), 30000);
+      const stop = on("connection", state => {
+        if (state.state === "connected") { clearTimeout(timer); stop(); resolve(); }
+        if (["failed", "closed"].includes(state.state)) { clearTimeout(timer); stop(); reject(new Error("Falló el canal cifrado Wi-Fi; verifica que ambos estén en la misma red.")); }
+      });
+    });
+    return true;
   }
   function setupPeer(to, initiator) {
     remoteId = to;
@@ -194,6 +252,6 @@
     emit("receive-progress", { received: receiving.size, total: receiving.expectedSize, fileSize: receiving.expectedSize });
   }
   function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
-  function close() { try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
-  window.TuruDropEngine = { connect, lookup, connectTo, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
+  function close() { if (localPollTimer) clearTimeout(localPollTimer); localTransport = null; localPollTimer = null; try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
+  window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
 })();
