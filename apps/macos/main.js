@@ -81,7 +81,7 @@ app.whenReady().then(() => {
       filePath = path.join(folder, Date.now() + "-" + safe);
     }
     const token = randomUUID();
-    const stream = fs.createWriteStream(filePath, { flags: "wx" });
+    const stream = fs.createWriteStream(filePath, { flags: askLocation ? "w" : "wx" });
     receiveStreams.set(token, { stream, filePath });
     await new Promise((resolve, reject) => { stream.once("open", resolve); stream.once("error", reject); });
     return token;
