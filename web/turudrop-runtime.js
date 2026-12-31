@@ -13,17 +13,26 @@
   document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.view)));
   $("myId").textContent=ownId;localStorage.setItem("turudropIdIOS",ownId);
   async function register(){if(connected)return true;if(registering)return registering;registering=(async()=>{try{await engine.connect(ownId);connected=true;status("connectionStatus","● En línea · ID registrado");return true;}catch(error){connected=false;status("connectionStatus","● Sin conexión: "+error.message);return false;}})();try{return await registering;}finally{registering=null;}}
-  function openPicker(kind){
+  function preparePicker(event,kind){
     const id=normalize($("remoteId").value);
-    if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)){status("sendStatus","Primero escribe el TuruDrop ID del destinatario.");$("remoteId").focus();return;}
-    if(id===ownId){status("sendStatus","Ese es tu propio ID.");return;}
+    if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)){
+      event.preventDefault();
+      status("sendStatus","Primero escribe el TuruDrop ID del destinatario.");
+      $("remoteId").focus();
+      return;
+    }
+    if(id===ownId){
+      event.preventDefault();
+      status("sendStatus","Ese es tu propio ID.");
+      return;
+    }
     activeTarget=id;
     status("sendStatus",kind==="photos"?"Selecciona las fotos o videos que deseas enviar.":"Selecciona los archivos que deseas enviar.");
-    // Must be called synchronously during the user's tap; iOS Safari blocks delayed file-picker clicks.
-    $(kind==="photos"?"photos":"file").click();
   }
-  $("connectBtn").addEventListener("click",()=>openPicker("files"));
-  $("photosBtn").addEventListener("click",()=>openPicker("photos"));
+  // En iOS el usuario toca directamente el input file superpuesto al botón.
+  // No se usa input.click() ni un input con display:none/hidden.
+  $("filesLabel").addEventListener("click",event=>preparePicker(event,"files"));
+  $("photosLabel").addEventListener("click",event=>preparePicker(event,"photos"));
   async function transferSelected(files){
     if(!files.length)return;
     const target=activeTarget;
