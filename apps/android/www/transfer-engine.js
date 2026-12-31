@@ -294,6 +294,12 @@
   }
   let receiving = null;
   const pendingCompletions = new Map();
+  function failReceiving(message) {
+    const transferId = receiving?.transferId;
+    if (transferId) { try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId, message })); } catch {} }
+    receiving = null;
+    emit("error", { message });
+  }
   function settleCompletion(message) {
     const pending = pendingCompletions.get(message.transferId);
     if (!pending) return;
@@ -316,8 +322,7 @@
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
         if (receiving.size !== receiving.expectedSize) {
-          emit("error", { message: "La transferencia terminó con un tamaño incompleto. Archivo descartado." });
-          receiving = null;
+          failReceiving("La transferencia terminó con un tamaño incompleto. Archivo descartado.");
           return;
         }
         const completed = receiving;
@@ -341,21 +346,22 @@
     }
     if (!receiving || !(data instanceof ArrayBuffer) || data.byteLength < 36) return;
     if (receiving.size + data.byteLength - 36 > receiving.expectedSize) {
-      emit("error", { message: "Se recibieron más datos de los anunciados. Transferencia cancelada." });
-      receiving = null;
+      failReceiving("Se recibieron más datos de los anunciados. Transferencia cancelada.");
       return;
     }
     const view = new DataView(data);
     const size = view.getUint32(0);
-    if (size !== data.byteLength - 36) return emit("error", { message: "Paquete de archivo inválido" });
+    if (size !== data.byteLength - 36) return failReceiving("Paquete de archivo inválido");
     const expected = new Uint8Array(data.slice(4, 36));
     const chunk = data.slice(36);
     const actual = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
-    if (expected.some((v, i) => v !== actual[i])) return emit("error", { message: "Falló la verificación de integridad de un bloque" });
-    if (receiving.sink && window.TuruDropNative?.appendReceive) {
-      await window.TuruDropNative.appendReceive(receiving.sink, chunk);
-    } else {
-      receiving.chunks.push(chunk);
+    if (expected.some((v, i) => v !== actual[i])) return failReceiving("Falló la verificación de integridad de un bloque");
+    try {
+      if (receiving.sink && window.TuruDropNative?.appendReceive) await window.TuruDropNative.appendReceive(receiving.sink, chunk);
+      else receiving.chunks.push(chunk);
+    } catch (error) {
+      failReceiving("Error guardando un bloque del archivo: " + error.message);
+      return;
     }
     receiving.size += chunk.byteLength;
     emit("receive-progress", { received: receiving.size, total: receiving.expectedSize, fileSize: receiving.expectedSize });
