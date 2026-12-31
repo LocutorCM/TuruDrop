@@ -154,7 +154,25 @@
     const list = $("received"); if (list) { const node = document.createElement("div"); node.className = "item"; node.append(a); list.prepend(node); }
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   }
+  async function saveReceivedFile(file) {
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Guardar archivo recibido" });
+        status("sendStatus", "Usa la opción Guardar en Archivos para elegir dónde almacenarlo.");
+        return;
+      }
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      status("sendStatus", "No se abrió la hoja del sistema. Pulsa Descargar para guardar el archivo.");
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a"); a.href = url; a.download = file.name || "archivo";
+    a.textContent = "Descargar " + a.download; a.className = "btn";
+    const list = $("received"); if (list) { const node = document.createElement("div"); node.className = "item"; node.append(a); list.prepend(node); }
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  }
   function saveReceived(item) {
+    try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     if (item.savedPath) status("sendStatus", "Archivo guardado: " + item.savedPath);
     else if (item.blob) {
       const file = new File([item.blob], item.name || "archivo", { type: item.mime || item.blob.type || "application/octet-stream" });
@@ -168,7 +186,6 @@
       }
       status("sendStatus", "Archivo recibido. Pulsa Guardar / Elegir ubicación.");
     }
-    try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
     go("recibir");
   }
