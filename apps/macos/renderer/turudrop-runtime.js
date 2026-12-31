@@ -135,15 +135,23 @@
   function saveReceived(item) {
     if (item.savedPath) {
       status("sendStatus", "Archivo guardado: " + item.savedPath);
+      try { received.unshift({ icon: "📥", title: item.name, detail: "Guardado en " + item.savedPath }); render(); } catch {}
     } else if (item.blob) {
-      const url = URL.createObjectURL(item.blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = item.name || "archivo";
-      a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const file = new File([item.blob], item.name || "archivo", { type: item.mime || item.blob.type || "application/octet-stream" });
+      const node = document.createElement("div"); node.className = "item";
+      const title = document.createElement("b"); title.textContent = file.name;
+      const button = document.createElement("button"); button.className = "btn full"; button.textContent = "Guardar y elegir ubicación";
+      button.addEventListener("click", async () => {
+        try {
+          const result = await window.TuruDropNative.saveFile(file.name, await file.arrayBuffer());
+          status("sendStatus", result.canceled ? "Guardado cancelado." : "Archivo guardado: " + result.filePath);
+        } catch (error) { status("sendStatus", "No se pudo guardar: " + error.message); }
+      });
+      node.append(title, button); $("received").prepend(node);
+      try { received.unshift({ icon: "📥", title: file.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     }
-    try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
+    go("recibir");
   }
 
   async function register() {
