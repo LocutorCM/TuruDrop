@@ -9,7 +9,7 @@
   let incoming = null;
   let verificationCode = '';
   let localIncoming = null;
-  const MAX = 2 * 1024 * 1024 * 1024;
+  const MAX = 10 * 1024 * 1024 * 1024;
   const signalUrl = window.TURUDROP_SIGNAL_URL || "";
 
   let nearby = new Map();
@@ -113,7 +113,7 @@
     if (!selectedNearby || !selectedNearby.host || !selectedNearby.port) throw new Error("El dispositivo se detectó por Bluetooth, pero para transferir debe estar también disponible por Wi-Fi.");
     await engine.connectNearby(selectedNearby, 47831);
     for (const file of files) {
-      if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
+      if (file.size > MAX) throw new Error(file.name + " supera el límite de 10 GB.");
       $("prog") && ($("prog").style.display = "block");
       status("sendStatus", "Esperando aceptación por WebRTC cifrado: " + file.name + " · Código: " + (verificationCode || "no disponible"));
       await engine.sendFile(file, selectedNearby.name, fraction => {
@@ -267,7 +267,7 @@
     e.target.value = "";
     if (!files.length) return;
     for (const file of files) {
-      if (file.size > MAX) { status("sendStatus", file.name + " supera el límite de 2 GB."); continue; }
+      if (file.size > MAX) { status("sendStatus", file.name + " supera el límite de 10 GB."); continue; }
       if (activeMode === "local") { try { await sendNearby([file]); } catch (err) { status("sendStatus", err.message); } continue; }
       if (!connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
       try {
