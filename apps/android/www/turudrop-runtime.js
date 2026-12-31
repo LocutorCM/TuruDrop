@@ -22,7 +22,7 @@
     addHistory("📡", item.title, "Recibido por Wi-Fi local");
     status("sendStatus", "Archivo recibido por Wi-Fi local: " + item.title);
   }
-  function nearbyKey(name) { return String(name || "").toLowerCase().replace(/^turudrop[\\s•:_-]*/,"").replace(/[^a-z0-9]/g,""); }
+  function nearbyKey(name) { return String(name || "").toLowerCase().replace(/^turudrop[\s•:_-]*/,"").replace(/[^a-z0-9]/g,""); }
   function drawNearby() {
     const label = $("search");
     if (label) label.textContent = nearby.size ? (nearby.size + " dispositivo(s) TuruDrop encontrados") : "Buscando por Wi-Fi y Bluetooth…";
@@ -183,6 +183,14 @@
     finally { registrationTask = null; }
   }
 
+  window.TuruDropIdentityChanged = async function() {
+    connected = false;
+    status("settingsStatus", "Actualizando registro del nuevo TuruDrop ID…");
+    const ok = await register();
+    if (ok) status("settingsStatus", "Nuevo TuruDrop ID registrado y conectado.");
+    return ok;
+  };
+
   engine.on("verification-code", data => { verificationCode = data.code; status("sendStatus", "Código de verificación: " + data.code + " · Debe coincidir en ambos dispositivos."); });
   engine.on("incoming", request => {
     incoming = request;
@@ -236,7 +244,7 @@
 
   window.sendById = async function() {
     const id = ($("remoteId")?.value || "").trim().toUpperCase().replace(/[‐‑‒–—−]/g, "-").replace(/\s+/g, "");
-    if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "Escribe un TuruDrop ID válido.");
+    if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "ID inválido. Usa TURU-XXXX-XXXX o un ID personalizado de hasta 29 caracteres.");
     if (id === $("myId")?.textContent) return status("idStatus", "Ese es tu propio ID.");
     if (!connected) await register();
     if (!connected) return;
