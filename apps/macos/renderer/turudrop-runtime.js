@@ -66,6 +66,7 @@
           else if (event.type === "deviceLost") removeNearby(event.device);
         });
         await window.TuruDropNative.startLocalDiscovery();
+        engine.listenNearby(47831);
       } else {
         const cap = window.Capacitor;
         const plugin = cap?.Plugins?.TuruDropLocalDiscovery;
@@ -84,32 +85,19 @@
   }
   async function sendNearby(files) {
     if (!selectedNearby) throw new Error("No hay otro dispositivo TuruDrop detectado en la misma Wi-Fi.");
+    await engine.connectNearby(selectedNearby, 47831);
     for (const file of files) {
       if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
-      status("sendStatus", "Enviando por Wi-Fi a " + selectedNearby.name + ": " + file.name);
       $("prog") && ($("prog").style.display = "block");
-      const result = await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", "http://" + selectedNearby.host + ":" + selectedNearby.port + "/upload");
-        xhr.setRequestHeader("Content-Type", "application/octet-stream");
-        xhr.setRequestHeader("X-TuruDrop-Name", encodeURIComponent(file.name));
-        xhr.upload.onprogress = event => {
-          if (event.lengthComputable) {
-            const percent = Math.round(event.loaded / event.total * 100);
-            $("bar") && ($("bar").style.width = percent + "%");
-            status("sendStatus", "Enviando por Wi-Fi: " + file.name + " · " + percent + "%");
-          }
-        };
-        xhr.onload = () => {
-          if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(xhr.status === 403 ? "El destinatario rechazó la transferencia." : "Error de transferencia local (HTTP " + xhr.status + ")."));
-          try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error("Respuesta inválida del dispositivo receptor.")); }
-        };
-        xhr.onerror = () => reject(new Error("No se pudo alcanzar el dispositivo por Wi-Fi."));
-        xhr.send(file);
+      status("sendStatus", "Esperando aceptación por canal WebRTC cifrado: " + file.name);
+      await engine.sendFile(file, selectedNearby.name, fraction => {
+        const percent = Math.round(fraction * 100);
+        $("bar") && ($("bar").style.width = percent + "%");
+        status("sendStatus", "Enviando por Wi-Fi cifrado: " + file.name + " · " + percent + "%");
       });
-      status("sendStatus", "Archivo enviado por Wi-Fi: " + file.name + " (" + result.size + " bytes).");
+      status("sendStatus", "Transferencia local cifrada completada: " + file.name);
+      addHistory("📡", file.name, "WebRTC/DTLS · " + selectedNearby.name);
       setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 800);
-      addHistory("📡", file.name, "Transferencia local a " + selectedNearby.name);
     }
   }
 
@@ -241,12 +229,6 @@
   };
 
   window.accept = async function() {
-    if (localIncoming) {
-      const request = localIncoming; localIncoming = null;
-      try { await window.TuruDropNative.respondLocalRequest(request.id, true); status("sendStatus", "Aceptaste la transferencia local."); }
-      catch (error) { status("sendStatus", error.message); }
-      $("modal")?.classList.remove("show"); return;
-    }
     if (!incoming) return;
     engine.respondIncoming(true);
     incoming = null;
@@ -254,11 +236,6 @@
     status("sendStatus", "Transferencia aceptada. Recibiendo archivo...");
   };
   window.reject = async function() {
-    if (localIncoming) {
-      const request = localIncoming; localIncoming = null;
-      try { await window.TuruDropNative.respondLocalRequest(request.id, false); } catch (error) { status("sendStatus", error.message); }
-      $("modal")?.classList.remove("show"); status("sendStatus", "Rechazaste la transferencia local."); return;
-    }
     if (!incoming) return;
     engine.respondIncoming(false);
     addHistory("🚫", incoming.name || "Transferencia", "Rechazada");
