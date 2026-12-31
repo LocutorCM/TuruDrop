@@ -4,7 +4,7 @@
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
-  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve;
+  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null;
@@ -56,6 +56,7 @@
       else if (msg.type === "answer") {
         if (peer) {
           await peer.setRemoteDescription(msg.sdp);
+          await computeVerificationCode();
           for (const candidate of pendingIce.splice(0)) { try { await peer.addIceCandidate(candidate); } catch {} }
         }
       } else if (msg.type === "ice") {
@@ -119,6 +120,7 @@
   }
   function setupPeer(to, initiator) {
     remoteId = to;
+    verificationCode = '';
     peerTransport = activeTransport;
     peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const currentPeer = peer;
@@ -174,6 +176,18 @@
     await waitForChannelOpen();
     return true;
   }
+  async function computeVerificationCode() {
+    const localSdp = peer?.localDescription?.sdp || "";
+    const remoteSdp = peer?.remoteDescription?.sdp || "";
+    const extract = sdp => Array.from(new Set(Array.from(sdp.matchAll(/a=fingerprint:sha-256\s+([0-9A-F:]+)/ig), match => match[1].toUpperCase()))).sort();
+    const fingerprints = [...extract(localSdp), ...extract(remoteSdp)].sort();
+    if (fingerprints.length < 2 || !crypto?.subtle) { verificationCode = ""; return ""; }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprints.join("|")));
+    const number = new DataView(digest).getUint32(0) % 1000000;
+    verificationCode = String(number).padStart(6, "0");
+    emit("verification-code", { code: verificationCode });
+    return verificationCode;
+  }
   async function receiveOffer(msg) {
     remoteId = msg.from;
     const p = setupPeer(msg.from, false);
@@ -181,11 +195,12 @@
     for (const candidate of pendingIce.splice(0)) { try { await p.addIceCandidate(candidate); } catch {} }
     const answer = await p.createAnswer();
     await p.setLocalDescription(answer);
+    await computeVerificationCode();
     sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
   }
   function receiveRequest(msg) {
     incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
-    emit("incoming", msg);
+    emit("incoming", { ...msg, verificationCode: msg.verificationCode || verificationCode });
   }
   async function waitForAccept(timeoutMs = 120000) {
     return new Promise((resolve, reject) => {
@@ -200,7 +215,7 @@
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
     const accepted = waitForAccept();
-    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream", verificationCode });
     await accepted;
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
