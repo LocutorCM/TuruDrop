@@ -11,7 +11,7 @@ TuruDrop is a cross-platform file-transfer application for Android and macOS.
 
 Both modes use a WebRTC DataChannel protected by DTLS for file contents. Nearby uses local HTTP endpoints only to exchange SDP, ICE candidates, and transfer metadata; the previous plaintext HTTP file-upload route has been disabled. The signaling endpoints are Android port 47832 and macOS port 47831.
 
-**Security qualification:** Nearby signaling is not yet authenticated to a trusted device identity or verified pairing code. DTLS encrypts file data in transit, but an active attacker who can spoof or manipulate local signaling may attempt a man-in-the-middle attack. Add and verify peer fingerprint pairing before treating Nearby as production-grade end-to-end security.
+**Security qualification:** Both devices display a six-digit comparison code derived from their DTLS fingerprints. Users must compare the codes out-of-band before accepting a transfer. This check is manual and not enforced by the protocol; skipping it leaves an active local-network man-in-the-middle risk.
 
 TuruDrop ID uses WSS signaling to Render. Current IDs are temporary in-memory connection handles, not authenticated permanent accounts. STUN is configured; TURN is not yet configured, so restrictive networks may fail. The recipient must be online.
 
