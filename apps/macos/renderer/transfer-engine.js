@@ -116,6 +116,7 @@
       });
     });
     await waitForChannelOpen();
+    await computeVerificationCode();
     return true;
   }
   function setupPeer(to, initiator) {
