@@ -1,4 +1,5 @@
 name: Android APK
+# Validate current Wi-Fi and ID transfer fixes
 # Rebuild after BLE permission helper collision fix
 on:
   workflow_dispatch:
