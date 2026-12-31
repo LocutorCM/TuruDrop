@@ -212,7 +212,7 @@
       let msg; try { msg = JSON.parse(data); } catch { return; }
       if (msg.kind === "file-start") {
         if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") return emit("error", { message: "Metadatos de archivo inválidos" });
-        receiving = { ...msg, chunks: [], expectedSize: msg.size, size: 0, sink: null };
+        receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
         if (window.TuruDropNative?.beginReceive) {
           try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
           catch (error) { emit("error", { message: "No se pudo crear el archivo de destino: " + error.message }); receiving = null; return; }
