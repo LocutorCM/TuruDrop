@@ -57,7 +57,7 @@
     if (!device || !device.name) return;
     const key = nearbyKey(device.name);
     const previous = nearby.get(key) || {};
-    const merged = { ...previous, ...device, name: device.name, bluetooth: true, source: "bluetooth" };
+    const merged = { ...previous, ...device, name: device.name, bluetooth: true, source: "bluetooth", seenAt: Date.now() };
     nearby.set(key, merged);
     if (!selectedNearby) selectedNearby = merged;
     else if (nearbyKey(selectedNearby.name) === key) selectedNearby = merged;
@@ -73,6 +73,7 @@
     if (selectedNearby && !nearby.has(nearbyKey(selectedNearby.name))) selectedNearby = nearby.values().next().value || null;
     drawNearby();
   }
+  setInterval(() => { let changed = false; for (const [key, device] of nearby) { if (device.bluetooth && Date.now() - (device.seenAt || 0) > 20000) { if (device.host && device.port) { device.bluetooth = false; nearby.set(key, device); } else nearby.delete(key); changed = true; } } if (changed) { if (selectedNearby && !nearby.has(nearbyKey(selectedNearby.name))) selectedNearby = nearby.values().next().value || null; drawNearby(); } }, 5000);
   async function startNearby() {
     drawNearby();
     if (discoveryStarted) return;
