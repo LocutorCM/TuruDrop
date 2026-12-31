@@ -1,0 +1,28 @@
+{
+  "name": "turudrop-mac",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TuruDrop for macOS Intel",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.locutorcm.turudrop",
+    "productName": "TuruDrop",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "renderer/**/*", "../../web/**/*"],
+    "mac": {
+      "target": ["dmg"],
+      "arch": ["x64"],
+      "minimumSystemVersion": "10.15.0",
+      "category": "public.app-category.utilities"
+    },
+    "dmg": { "sign": false }
+  }
+}
