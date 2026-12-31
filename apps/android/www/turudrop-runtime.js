@@ -49,7 +49,7 @@
     const previous = nearby.get(key) || {};
     const merged = { ...previous, ...device, bluetooth: !!previous.bluetooth };
     nearby.set(key, merged);
-    if (!selectedNearby) selectedNearby = merged;
+    if (!selectedNearby || (!selectedNearby.host && merged.host)) selectedNearby = merged;
     else if (nearbyKey(selectedNearby.name) === key) selectedNearby = merged;
     drawNearby();
   }
