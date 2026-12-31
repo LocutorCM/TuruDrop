@@ -84,6 +84,16 @@
     $("file")?.click();
   };
 
+  window.send = function(files) {
+    if (files && files.length) status("sendStatus", "El envío cercano sin Internet todavía requiere el módulo nativo de descubrimiento local.");
+  };
+  setTimeout(() => {
+    if ($("search")) $("search").textContent = "Descubrimiento local pendiente de activar";
+    if ($("meState")) $("meState").textContent = "TuruDrop ID requiere configurar el servicio";
+    const deviceLabel = document.querySelector("#deviceAndroid .info small");
+    if (deviceLabel) deviceLabel.textContent = "Descubrimiento local pendiente";
+  }, 1500);
+
   window.sendById = async function() {
     const id = ($("remoteId")?.value || "").trim().toUpperCase();
     if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "Escribe un TuruDrop ID válido.");
