@@ -1,6 +1,6 @@
 /* TuruDrop direct transfer engine. Signaling carries metadata only; file bytes travel over a DTLS-encrypted WebRTC data channel. */
 (() => {
-  const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
+  const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024;
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   let ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
@@ -255,7 +255,7 @@
     });
   }
   async function sendFile(file, to, progress = () => {}) {
-    if (file.size > MAX_FILE_SIZE) throw new Error("El archivo supera el máximo de 2 GB");
+    if (file.size > MAX_FILE_SIZE) throw new Error("El archivo supera el máximo de 10 GB");
     if (!verificationCode) throw new Error("No se pudo verificar la huella DTLS del dispositivo. No se enviará el archivo.");
     if (!channel || channel.readyState !== "open") throw new Error("No hay conexión directa abierta");
     const transferId = crypto.randomUUID();
