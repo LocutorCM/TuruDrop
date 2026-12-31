@@ -12,6 +12,12 @@
   let nearby = new Map();
   let selectedNearby = null;
   let discoveryStarted = false;
+  function localFileReceived(file) {
+    const item = { icon: "📥", title: file.name || "Archivo recibido", detail: (file.size || 0) + " bytes · Wi-Fi local" };
+    try { received.unshift(item); render(); } catch {}
+    addHistory("📡", item.title, "Recibido por Wi-Fi local");
+    status("sendStatus", "Archivo recibido por Wi-Fi local: " + item.title);
+  }
   function drawNearby() {
     const device = selectedNearby;
     const label = $("search");
@@ -21,7 +27,7 @@
       if (device) {
         card.style.display = "";
         const name = card.querySelector(".info b") || card.querySelector("b");
-        const detail = card.querySelector(".info small") || card.querySelector("small");
+        const detail = card.querySelector(".info small") || card.querySelector("small") || card.querySelector(".muted");
         if (name) name.textContent = device.name;
         if (detail) detail.textContent = device.host + ":" + device.port + " · Disponible";
         card.classList.add("selected");
@@ -47,6 +53,7 @@
     discoveryStarted = true;
     try {
       if (window.TuruDropNative?.startLocalDiscovery) {
+        window.TuruDropNative.onLocalFile?.(localFileReceived);
         window.TuruDropNative.onLocalDevice(event => {
           if (event.type === "deviceFound") addNearby(event.device);
           else if (event.type === "deviceLost") removeNearby(event.device);
@@ -56,6 +63,7 @@
         const cap = window.Capacitor;
         const plugin = cap?.Plugins?.TuruDropLocalDiscovery;
         if (!plugin) throw new Error("No se encontró el módulo nativo Wi-Fi. Instala la versión Android actualizada.");
+        await plugin.addListener("fileReceived", localFileReceived);
         await plugin.addListener("deviceFound", addNearby);
         await plugin.addListener("deviceLost", removeNearby);
         await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
