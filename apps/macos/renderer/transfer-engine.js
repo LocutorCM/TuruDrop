@@ -321,7 +321,7 @@
         if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message: "Metadatos de archivo inválidos" })); return emit("error", { message: "Metadatos de archivo inválidos" }); }
         receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
         if (window.TuruDropNative?.beginReceive) {
-          try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
+          try { const saveToggle = document.getElementById("saveToggle");\n          const askLocation = !saveToggle || !saveToggle.checked;\n          receiving.sink = await window.TuruDropNative.beginReceive(msg.name, askLocation); }
           catch (error) { const message = "No se pudo crear el archivo de destino: " + error.message; try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {} emit("error", { message }); receiving = null; return; }
         }
         emit("receive-start", msg);
