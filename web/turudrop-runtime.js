@@ -1,0 +1,130 @@
+/* Runtime bridge for the supplied Android and macOS HTML interfaces. */
+(() => {
+  const $ = id => document.getElementById(id);
+  const engine = window.TuruDropEngine;
+  let activeMode = "local";
+  let remoteTarget = "";
+  let connected = false;
+  let incoming = null;
+  const MAX = 2 * 1024 * 1024 * 1024;
+  const signalUrl = window.TURUDROP_SIGNAL_URL || "";
+
+  function status(id, text) { const el = $(id); if (el) el.textContent = text; }
+  function addHistory(icon, title, detail) {
+    try { history.unshift({ icon, title, detail }); if (typeof render === "function") render(); } catch {}
+  }
+  function saveReceived(item) {
+    const url = URL.createObjectURL(item.blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = item.name || "archivo";
+    a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
+    addHistory("⬇️", item.name, "Recibido por TuruDrop ID");
+  }
+
+  async function register() {
+    if (!signalUrl) {
+      status("idStatus", "Configura el servidor WSS para activar TuruDrop ID.");
+      status("settingsStatus", "TuruDrop ID pendiente de configurar: falta el servidor de señalización.");
+      return;
+    }
+    try {
+      const id = $("myId")?.textContent || "";
+      await engine.connect(id);
+      connected = true;
+      document.querySelectorAll(".status").forEach(el => {
+        if (el.textContent.includes("En línea por internet")) el.textContent = "● En línea por internet";
+      });
+    } catch (e) {
+      connected = false;
+      status("idStatus", e.message);
+      status("settingsStatus", e.message);
+    }
+  }
+
+  engine.on("incoming", request => {
+    incoming = request;
+    const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB";
+    status("incomingText", text);
+    const modal = $("modal");
+    if (modal) modal.classList.add("show");
+    else if (confirm(text + "\n¿Aceptar?")) engine.respondIncoming(true);
+    else engine.respondIncoming(false);
+  });
+  engine.on("received", saveReceived);
+  engine.on("delivery", msg => { if (!msg.ok) status("sendStatus", "El destinatario no está conectado. Abre TuruDrop en su dispositivo."); });
+  engine.on("error", msg => status("sendStatus", msg.message || "Error de transferencia"));
+  engine.on("offline", () => { connected = false; status("idStatus", "Desconectado del servicio de señalización"); });
+  engine.on("connection", state => {
+    if (state.state === "failed") status("sendStatus", "No se pudo establecer la conexión directa. Puede requerirse TURN.");
+  });
+
+  window.pick = function(mode) {
+    activeMode = mode;
+    if (mode === "local") {
+      status("sendStatus", "La transferencia cercana requiere el módulo de descubrimiento local; no se simulará un envío.");
+      alert("El envío local real se habilitará con el módulo nativo de descubrimiento Wi-Fi.");
+      return;
+    }
+    $("file")?.click();
+  };
+
+  window.sendById = async function() {
+    const id = ($("remoteId")?.value || "").trim().toUpperCase();
+    if (!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)) return status("idStatus", "Escribe un TuruDrop ID válido.");
+    if (id === $("myId")?.textContent) return status("idStatus", "Ese es tu propio ID.");
+    if (!connected) await register();
+    if (!connected) return;
+    remoteTarget = id;
+    status("idStatus", "Buscando " + id + "...");
+    try {
+      await engine.connectTo(id);
+      activeMode = "id";
+      status("idStatus", "Conexión directa establecida con " + id);
+      $("file")?.click();
+    } catch (e) { status("idStatus", e.message); }
+  };
+
+  const fileInput = $("file");
+  if (fileInput) fileInput.onchange = async e => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    for (const file of files) {
+      if (file.size > MAX) { status("sendStatus", file.name + " supera el límite de 2 GB."); continue; }
+      if (activeMode !== "id" || !connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
+      try {
+        $("prog") && ($("prog").style.display = "block");
+        status("sendStatus", "Esperando aceptación de " + remoteTarget + ": " + file.name);
+        await engine.sendFile(file, remoteTarget, fraction => {
+          const percent = Math.round(fraction * 100);
+          $("bar") && ($("bar").style.width = percent + "%");
+          status("sendStatus", "Enviando " + file.name + " · " + percent + "%");
+        });
+        status("sendStatus", "Transferencia completada: " + file.name);
+        addHistory("🌐", file.name, "Enviado por ID " + remoteTarget);
+      } catch (err) { status("sendStatus", err.message); }
+    }
+    setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 900);
+  };
+
+  window.accept = function() {
+    if (!incoming) return;
+    engine.respondIncoming(true);
+    incoming = null;
+    $("modal")?.classList.remove("show");
+    status("sendStatus", "Transferencia aceptada. Recibiendo archivo...");
+  };
+  window.reject = function() {
+    if (!incoming) return;
+    engine.respondIncoming(false);
+    addHistory("🚫", incoming.name || "Transferencia", "Rechazada");
+    incoming = null;
+    $("modal")?.classList.remove("show");
+  };
+  window.simulate = function() { alert("La recepción de demostración fue desactivada. Las solicitudes reales llegarán cuando TuruDrop ID esté conectado."); };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", register);
+  else setTimeout(register, 0);
+})();
