@@ -95,7 +95,7 @@
   }
   async function connectNearby(device, ownPort) {
     activeTransport = 'local';
-    ownId = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
+    localIdentity = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
     if (!device || !device.host || !device.port) throw new Error("Dispositivo Wi-Fi inválido");
     if (peer) { try { channel?.close(); peer.close(); } catch {} }
     pendingIce = [];
