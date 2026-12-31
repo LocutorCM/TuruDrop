@@ -105,5 +105,5 @@ function render(){$("received").innerHTML=received.length?received.map(x=>`<div 
 function updateSettings(){$("meState").textContent=($("wifiToggle").checked?"Visible en WiFi":"Oculta en WiFi")+($("idToggle").checked?" y por ID":"");$("settingsStatus").textContent=($("wifiToggle").checked?"WiFi local activado":"WiFi local apagado")+" · "+($("idToggle").checked?"TuruDrop ID activado":"TuruDrop ID apagado")+" · "+($("acceptToggle").checked?"Pide aceptación":"Acepta directo")+" · "+($("saveToggle").checked?"Guarda en Descargas/TuruDrop":"Pregunta dónde guardar");}
 render();updateSettings();
 </script>
-<script src="../../web/transfer-engine.js"></script><script src="../../web/turudrop-runtime.js"></script>
+<script src="config.js"></script><script src="transfer-engine.js"></script><script src="turudrop-runtime.js"></script>
 </body></html>
