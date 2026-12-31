@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <radialGradient id="bg" cx="30%" cy="18%" r="85%"><stop stop-color="#16457f"/><stop offset=".68" stop-color="#04142e"/><stop offset="1" stop-color="#020617"/></radialGradient>
+ <linearGradient id="screen" x2="0" y2="1"><stop stop-color="#00d4ff" stop-opacity=".34"/><stop offset="1" stop-color="#00ffaa" stop-opacity=".16"/></linearGradient>
+ <linearGradient id="arrows" x2="1"><stop stop-color="#00d4ff"/><stop offset="1" stop-color="#00ffaa"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#00d4ff" stop-opacity=".28"/><stop offset="1" stop-color="#00d4ff" stop-opacity="0"/></radialGradient>
+ <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="230" fill="#020617"/>
+<rect x="26" y="26" width="972" height="972" rx="218" fill="url(#bg)" stroke="#7ee7ff" stroke-opacity=".58" stroke-width="9"/>
+<circle cx="512" cy="450" r="410" fill="url(#glow)"/>
+<circle cx="512" cy="466" r="350" fill="none" stroke="#00d4ff" stroke-opacity=".5" stroke-width="8"/>
+<circle cx="512" cy="466" r="250" fill="none" stroke="#00ffaa" stroke-opacity=".42" stroke-width="8"/>
+<path d="M512 116 A350 350 0 0 1 842 350" fill="none" stroke="#00ffaa" stroke-opacity=".42" stroke-width="52" stroke-linecap="round" filter="url(#shadow)"/>
+<path d="M512 116 A350 350 0 0 1 842 350" fill="none" stroke="#00ffaa" stroke-opacity=".6" stroke-width="15" stroke-linecap="round"/>
+<circle cx="820" cy="210" r="27" fill="#00ffaa"/><circle cx="190" cy="680" r="25" fill="#00ffaa"/>
+<rect x="256" y="285" width="512" height="342" rx="54" fill="url(#screen)" stroke="#7ee7ff" stroke-width="22"/>
+<rect x="286" y="315" width="452" height="282" rx="30" fill="#031b32" fill-opacity=".35"/>
+<path d="M230 650 H794 L752 700 Q744 710 728 710 H296 Q280 710 272 700 Z" fill="url(#arrows)"/>
+<path d="M420 445 L512 365 L604 445 M512 365 V535 M604 490 L512 570 L420 490" fill="none" stroke="url(#arrows)" stroke-width="35" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
