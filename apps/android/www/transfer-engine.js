@@ -4,7 +4,7 @@
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   let ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
-  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
+  let socket, socketGeneration = 0, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, incomingRequest = null, verificationCode = '', localIdentity = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null, registerReject = null;
@@ -111,7 +111,7 @@
       else if (msg.type === "transfer-response") {
         if (pendingResolve && msg.transferId === pendingTransferId) { const done = pendingResolve; pendingResolve = null; done(msg); }
       } else if (msg.type === "delivery") emit("delivery", msg);
-      else if (msg.type === "cancel") emit("cancel", msg);
+      else if (msg.type === "cancel") handleRemoteCancel(msg);
       else if (msg.type === "error") emit("error", msg);
     } catch (error) { emit("error", { message: "Error procesando señal: " + error.message }); }
   }
@@ -245,7 +245,8 @@
     await sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
   }
   function receiveRequest(msg) {
-    incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId }).catch(error => emit("error", { message: error.message }));
+    incomingRequest = msg;
+    incomingResolve = accepted => { incomingRequest = null; return sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId }).catch(error => emit("error", { message: error.message })); };
     emit("incoming", { ...msg, verificationCode });
   }
   async function waitForAccept(timeoutMs = 120000) {
@@ -278,8 +279,10 @@
     channel.send(JSON.stringify(header));
     let offset = 0;
     while (offset < file.size) {
+      if (cancelledTransfers.has(transferId)) throw new Error("Transferencia cancelada.");
       while (channel.bufferedAmount > 1024 * 1024) await new Promise(r => setTimeout(r, 30));
       const chunk = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+      if (cancelledTransfers.has(transferId)) throw new Error("Transferencia cancelada.");
       const digest = await crypto.subtle.digest("SHA-256", chunk);
       const packet = new Uint8Array(4 + 32 + chunk.byteLength);
       new DataView(packet.buffer).setUint32(0, chunk.byteLength);
@@ -299,10 +302,38 @@
   }
   let receiving = null;
   const pendingCompletions = new Map();
+  const cancelledTransfers = new Set();
+  function handleRemoteCancel(message) {
+    const id = message.transferId;
+    if (receiving?.transferId === id) failReceiving("La otra persona canceló la transferencia.");
+    if (incomingRequest?.transferId === id) { respondIncoming(false); emit("incoming-cancelled", message); }
+    if (pendingTransferId === id && pendingResolve) pendingResolve({ accepted: false });
+    const pending = pendingCompletions.get(id);
+    if (pending) { clearTimeout(pending.timer); pendingCompletions.delete(id); pending.reject(new Error("La otra persona canceló la transferencia.")); }
+    emit("cancel", message);
+  }
+  function cancelTransfer() {
+    const id = receiving?.transferId || incomingRequest?.transferId || pendingTransferId || pendingCompletions.keys().next().value;
+    if (!id) return false;
+    cancelledTransfers.add(id); setTimeout(() => cancelledTransfers.delete(id), 60000);
+    const target = receiving ? remoteId : (incomingRequest?.from || remoteId);
+    const transport = receiving?.transport || incomingRequest?.transport || peerTransport;
+    try { if (target) sendSignal({ type: "cancel", to: target, transferId: id }, transport); } catch {}
+    try { channel?.send(JSON.stringify({ kind: "transfer-cancel", transferId: id })); } catch {}
+    if (receiving?.transferId === id) failReceiving("Transferencia cancelada en este dispositivo.");
+    if (incomingRequest?.transferId === id) { respondIncoming(false); emit("incoming-cancelled", { transferId: id }); }
+    if (pendingTransferId === id && pendingResolve) pendingResolve({ accepted: false });
+    const pending = pendingCompletions.get(id);
+    if (pending) { clearTimeout(pending.timer); pendingCompletions.delete(id); pending.reject(new Error("Transferencia cancelada en este dispositivo.")); }
+    emit("transfer-cancelled", { transferId: id });
+    return true;
+  }
   function failReceiving(message) {
     const transferId = receiving?.transferId;
     if (transferId) { try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId, message })); } catch {} }
+    const current = receiving;
     receiving = null;
+    if (current?.sink) { try { window.Capacitor?.Plugins?.TuruDropLocalDiscovery?.cancelReceive?.({ token: current.sink.token }); window.TuruDropNative?.cancelReceive?.(current.sink); } catch {} }
     emit("error", { message });
   }
   function settleCompletion(message) {
@@ -317,6 +348,7 @@
     if (typeof data === "string") {
       let msg; try { msg = JSON.parse(data); } catch { return; }
       if (msg.kind === "transfer-complete" || msg.kind === "transfer-error") { settleCompletion(msg); return; }
+      if (msg.kind === "transfer-cancel") { handleRemoteCancel({ transferId: msg.transferId }); return; }
       if (msg.kind === "file-start") {
         if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message: "Metadatos de archivo inválidos" })); return emit("error", { message: "Metadatos de archivo inválidos" }); }
         receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
@@ -382,7 +414,7 @@
     receiving.size += chunk.byteLength;
     emit("receive-progress", { received: receiving.size, total: receiving.expectedSize, fileSize: receiving.expectedSize });
   }
-  function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
+  function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } incomingRequest = null; }
   function close() { if (localPollTimer) clearTimeout(localPollTimer); localTransport = null; localPollTimer = null; for (const [id, pending] of pendingCompletions) { clearTimeout(pending.timer); pending.reject(new Error("Transferencia cancelada.")); pendingCompletions.delete(id); } try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
-  window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
+  window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, cancelTransfer, close, on, MAX_FILE_SIZE };
 })();
