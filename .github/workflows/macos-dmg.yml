@@ -7,6 +7,9 @@ on:
       - "apps/macos/**"
       - "web/**"
       - ".github/workflows/macos-dmg.yml"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-15-intel
