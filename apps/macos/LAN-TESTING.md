@@ -17,6 +17,6 @@ File contents are transferred through the WebRTC DataChannel, protected by DTLS.
 
 ## Security and limitations
 
-DTLS encrypts file bytes in transit. Local SDP/ICE signaling itself uses HTTP on the private LAN and does not yet authenticate the peer's identity using a verified fingerprint or pairing code. This leaves an active local-network man-in-the-middle risk; do not treat this as production-grade authenticated end-to-end security yet.
+DTLS encrypts file bytes in transit. Both devices display a six-digit comparison code derived from the DTLS fingerprints. Compare the code on both screens out-of-band before accepting. This is a manual check; if it is skipped, local HTTP signaling leaves an active man-in-the-middle risk.
 
 Physical-device tests are still required. Test disconnects, receiver rejection, duplicate names, low storage, Android background behavior, and large files before relying on the app. The 2 GiB maximum is a software guard, not a promise that every device can store a file of that size.
