@@ -141,23 +141,6 @@
     try {
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: "Guardar archivo recibido" });
-        status("sendStatus", "Elige Guardar en Archivos o la ubicación disponible en Android.");
-        return;
-      }
-    } catch (error) {
-      if (error && error.name === "AbortError") return;
-      status("sendStatus", "No se abrió el selector del sistema. Puedes usar Descargar.");
-    }
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a"); a.href = url; a.download = file.name || "archivo";
-    a.textContent = "Descargar " + a.download; a.className = "btn";
-    const list = $("received"); if (list) { const node = document.createElement("div"); node.className = "item"; node.append(a); list.prepend(node); }
-    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
-  }
-  async function saveReceivedFile(file) {
-    try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: "Guardar archivo recibido" });
         status("sendStatus", "Usa la opción Guardar en Archivos para elegir dónde almacenarlo.");
         return;
       }
