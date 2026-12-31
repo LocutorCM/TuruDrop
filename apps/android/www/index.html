@@ -39,7 +39,7 @@ input{width:100%;padding:15px;border-radius:15px;border:1px solid rgba(126,231,2
 <section class="view active" id="v-enviar">
 <div class="radar"><div class="sweep"></div><div class="center">📱</div></div>
 <p class="status" id="search">Buscando en tu WiFi...</p>
-<div class="card device"><div class="thumb">💻</div><div><b>Mac de Emanuel</b><br><span class="muted">Misma WiFi · Sin internet</span></div></div>
+<div class="card device" id="deviceAndroid"><div class="thumb">💻</div><div><b>Mac de Emanuel</b><br><span class="muted">Misma WiFi · Sin internet</span></div></div>
 <button class="btn" onclick="pick('local')">⬆ Enviar por WiFi local</button>
 <div class="card"><h2 style="margin-top:0">🌐 Enviar por TuruDrop ID</h2>
 <p class="muted">Escribe el ID de la otra persona. Funciona por internet, aunque estén en otra ciudad.</p>
@@ -66,7 +66,7 @@ let received=[],history=[],mode="local",target="";
 const $=i=>document.getElementById(i);
 function go(n){document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));$("v-"+n).classList.add("active");document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.v===n));}
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>go(t.dataset.v));
-setTimeout(()=>$("search").textContent="Encontrado: Mac de Emanuel",1300);
+
 function makeId(){let c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",a="",b="";for(let i=0;i<4;i++){a+=c[Math.floor(Math.random()*c.length)];b+=c[Math.floor(Math.random()*c.length)];}return "TURU-"+a+"-"+b;}
 function setId(id){localStorage.turuIdAndroid=id;$("myId").textContent=id;}
 setId(localStorage.turuIdAndroid||makeId());
