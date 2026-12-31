@@ -23,11 +23,11 @@ jobs:
         run: npm install
       - name: Check JavaScript syntax
         run: node --check server/server.js
-      - name: Start server and verify health endpoint
+      - name: Verify health and short-lived TURN credential endpoint
         working-directory: server
         shell: bash
         run: |
-          PORT=8787 node server.js &
+          PORT=8787 TURN_URLS='turn:relay.example.test:3478?transport=udp' TURN_SHARED_SECRET='ci-test-secret' node server.js &
           SERVER_PID=$!
           trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
           for attempt in {1..20}; do
@@ -36,6 +36,12 @@ jobs:
             fi
             sleep 1
           done
+          curl --fail --silent http://127.0.0.1:8787/ice-servers > ice.json
           cat health.json
+          cat ice.json
           grep -q '"ok":true' health.json
           grep -q '"fileStorage":false' health.json
+          grep -q '"turnConfigured":true' ice.json
+          grep -q '"username":' ice.json
+          grep -q '"credential":' ice.json
+          grep -q 'relay.example.test' ice.json
