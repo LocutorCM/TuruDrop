@@ -67,7 +67,7 @@
     const key = nearbyKey(device.name);
     const current = nearby.get(key);
     if (current) {
-      if (device.source === "bluetooth" && current.host && current.port) { current.bluetooth = false; nearby.set(key, current); }
+      if (current.bluetooth) { delete current.host; delete current.port; current.source = "bluetooth"; nearby.set(key, current); }
       else nearby.delete(key);
     }
     if (selectedNearby && !nearby.has(nearbyKey(selectedNearby.name))) selectedNearby = nearby.values().next().value || null;
