@@ -3,12 +3,24 @@
   const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
-  const ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
+  let ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
   let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null, registerReject = null;
   const listeners = new Map();
+  async function refreshIceServers() {
+    if (!SIGNAL_URL) return;
+    const endpoint = SIGNAL_URL.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:").replace(/\\/+$/, "") + "/ice-servers";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) return;
+      const config = await response.json();
+      if (Array.isArray(config.iceServers) && config.iceServers.length) ICE_SERVERS = config.iceServers;
+    } catch {} finally { clearTimeout(timer); }
+  }
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
   const sendSignal = (data, transport = peerTransport) => {
@@ -193,6 +205,7 @@
     if (to === ownId) throw new Error("No puedes enviarte archivos a ti mismo");
     if (!(await lookup(to))) throw new Error("Ese TuruDrop ID no está conectado. El destinatario debe abrir TuruDrop.");
     pendingIce = [];
+    await refreshIceServers();
     const p = setupPeer(to, true);
     const offer = await p.createOffer();
     await p.setLocalDescription(offer);
@@ -222,6 +235,7 @@
   }
   async function receiveOffer(msg) {
     remoteId = msg.from;
+    if (activeTransport === "internet") await refreshIceServers();
     const p = setupPeer(msg.from, false);
     await p.setRemoteDescription(msg.sdp);
     for (const candidate of pendingIce.splice(0)) { try { await p.addIceCandidate(candidate); } catch {} }
