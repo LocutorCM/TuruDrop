@@ -1,6 +1,11 @@
 package com.locutorcm.turudrop.discovery;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.util.Base64;
+import androidx.activity.result.ActivityResult;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.*;
@@ -39,6 +44,8 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     private volatile String ownServiceName;
     private WifiManager.MulticastLock lock;
     private final Map<String, NsdServiceInfo> resolving = new ConcurrentHashMap<>();
+    private final Map<String, OutputStream> receiveOutputs = new ConcurrentHashMap<>();
+    private final Map<String, Uri> receiveUris = new ConcurrentHashMap<>();
     private final ArrayDeque<JSONObject> inbox = new ArrayDeque<>();
     private ServerSocket server;
     private volatile boolean serving;
@@ -66,6 +73,68 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     }
     @PermissionCallback private void bleScanPermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasAndroidPermission(Manifest.permission.BLUETOOTH_SCAN) || !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para buscar dispositivos cercanos."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para detectar Bluetooth."); return; } startBleScan(call); }
     @PermissionCallback private void bleAdvertisePermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasAndroidPermission(Manifest.permission.BLUETOOTH_ADVERTISE) || !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para anunciar este dispositivo."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para anunciar Bluetooth."); return; } startBleAdvertise(call); }
+    @PluginMethod public void beginReceive(PluginCall call) {
+        String name = call.getString("name", "archivo");
+        String mime = call.getString("mime", "application/octet-stream");
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(mime == null || mime.trim().isEmpty() ? "*/*" : mime);
+        intent.putExtra(Intent.EXTRA_TITLE, name == null || name.trim().isEmpty() ? "archivo" : name);
+        startActivityForResult(call, intent, "createReceiveDocumentResult");
+    }
+
+    @ActivityCallback private void createReceiveDocumentResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            call.reject("Guardado cancelado por el usuario.");
+            return;
+        }
+        Uri uri = result.getData().getData();
+        try {
+            OutputStream output = getContext().getContentResolver().openOutputStream(uri, "w");
+            if (output == null) throw new IOException("No se pudo abrir el destino seleccionado.");
+            String token = UUID.randomUUID().toString();
+            receiveOutputs.put(token, output);
+            receiveUris.put(token, uri);
+            JSObject response = new JSObject();
+            response.put("token", token);
+            response.put("uri", uri.toString());
+            call.resolve(response);
+        } catch (Exception error) {
+            call.reject("No se pudo crear el archivo en la ubicación elegida.", error);
+        }
+    }
+
+    @PluginMethod public void appendReceive(PluginCall call) {
+        String token = call.getString("token", "");
+        String data = call.getString("data", "");
+        OutputStream output = receiveOutputs.get(token);
+        if (output == null) { call.reject("El destino de guardado ya no está disponible."); return; }
+        try {
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            synchronized (output) { output.write(bytes); }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("No se pudo escribir el bloque recibido.", error);
+        }
+    }
+
+    @PluginMethod public void finishReceive(PluginCall call) {
+        String token = call.getString("token", "");
+        OutputStream output = receiveOutputs.remove(token);
+        Uri uri = receiveUris.remove(token);
+        if (output == null || uri == null) { call.reject("El archivo de destino no existe."); return; }
+        try {
+            output.flush();
+            output.close();
+            JSObject response = new JSObject();
+            response.put("uri", uri.toString());
+            call.resolve(response);
+        } catch (Exception error) {
+            call.reject("No se pudo finalizar el archivo guardado.", error);
+        }
+    }
+
     @PluginMethod public void startBluetoothDiscovery(PluginCall call) { withBlePermissions(call, true); }
     @PluginMethod public void startBluetoothAdvertising(PluginCall call) { withBlePermissions(call, false); }
     @PluginMethod public void stopBluetoothDiscovery(PluginCall call) { stopBleScan(); call.resolve(); }
@@ -317,5 +386,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
         stopBleScan(); stopBleAdvertise();
         if (registration != null) { try { nsd.unregisterService(registration); } catch (Exception ignored) {} registration = null; }
         stopServer();
+        for (OutputStream output : receiveOutputs.values()) { try { output.close(); } catch (Exception ignored) {} }
+        receiveOutputs.clear(); receiveUris.clear();
     }
 }
