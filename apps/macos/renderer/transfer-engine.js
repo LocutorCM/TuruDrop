@@ -200,7 +200,7 @@
   }
   function receiveRequest(msg) {
     incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
-    emit("incoming", { ...msg, verificationCode: msg.verificationCode || verificationCode });
+    emit("incoming", { ...msg });
   }
   async function waitForAccept(timeoutMs = 120000) {
     return new Promise((resolve, reject) => {
@@ -211,6 +211,7 @@
   }
   async function sendFile(file, to, progress = () => {}) {
     if (file.size > MAX_FILE_SIZE) throw new Error("El archivo supera el máximo de 2 GB");
+    if (!verificationCode) throw new Error("No se pudo verificar la huella DTLS del dispositivo. No se enviará el archivo.");
     if (!channel || channel.readyState !== "open") throw new Error("No hay conexión directa abierta");
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
