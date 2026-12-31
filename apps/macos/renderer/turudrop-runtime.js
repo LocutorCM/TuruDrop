@@ -29,8 +29,11 @@
 
   async function register() {
     if (!signalUrl) {
-      status("idStatus", "Configura el servidor WSS para activar TuruDrop ID.");
-      status("settingsStatus", "TuruDrop ID pendiente de configurar: falta el servidor de señalización.");
+      status("idStatus", "Falta configurar el servidor WSS para activar TuruDrop ID.");
+      status("settingsStatus", "TuruDrop ID pendiente: falta el servidor de señalización.");
+      document.querySelectorAll(".status").forEach(el => {
+        if (el.textContent.includes("En línea por internet")) el.textContent = "● Sin conexión: servicio pendiente de configurar";
+      });
       return;
     }
     try {
