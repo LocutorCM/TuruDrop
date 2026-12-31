@@ -1,10 +1,13 @@
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_SIGNAL_BYTES = 64 * 1024;
 const HEARTBEAT_MS = 30_000;
 const ID_PATTERN = /^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/;
+const TURN_URLS = String(process.env.TURN_URLS || "").split(",").map(value => value.trim()).filter(Boolean);
+const TURN_SHARED_SECRET = process.env.TURN_SHARED_SECRET || "";
 const peers = new Map();
 
 function json(res, status, body) {
@@ -20,6 +23,17 @@ function normalizeId(value) {
 function validId(value) { return ID_PATTERN.test(value); }
 
 const http = createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/ice-servers") {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Vary", "Origin");
+    const iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
+    if (TURN_URLS.length && TURN_SHARED_SECRET) {
+      const username = `${Math.floor(Date.now() / 1000) + 3600}:turudrop`;
+      const credential = createHmac("sha1", TURN_SHARED_SECRET).update(username).digest("base64");
+      iceServers.push({ urls: TURN_URLS, username, credential });
+    }
+    return json(res, 200, { ok: true, iceServers, turnConfigured: iceServers.length > 1, expiresIn: 3600 });
+  }
   if (req.method === "GET" && (req.url === "/health" || req.url === "/")) {
     return json(res, 200, {
       ok: true,
@@ -27,7 +41,8 @@ const http = createServer((req, res) => {
       protocol: "websocket",
       onlineDevices: peers.size,
       fileStorage: false,
-      maxSignalBytes: MAX_SIGNAL_BYTES
+      maxSignalBytes: MAX_SIGNAL_BYTES,
+      turnConfigured: TURN_URLS.length > 0 && !!TURN_SHARED_SECRET
     });
   }
   json(res, 404, { ok: false, error: "Not found" });
