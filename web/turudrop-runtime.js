@@ -13,8 +13,41 @@
   document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.view)));
   $("myId").textContent=ownId;localStorage.setItem("turudropIdIOS",ownId);
   async function register(){if(connected)return true;if(registering)return registering;registering=(async()=>{try{await engine.connect(ownId);connected=true;status("connectionStatus","● En línea · ID registrado");return true;}catch(error){connected=false;status("connectionStatus","● Sin conexión: "+error.message);return false;}})();try{return await registering;}finally{registering=null;}}
-  $("connectBtn").addEventListener("click",async()=>{const id=normalize($("remoteId").value);if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id))return status("sendStatus","Escribe un TuruDrop ID válido.");if(id===ownId)return status("sendStatus","Ese es tu propio ID.");if(!await register())return status("sendStatus","No se pudo registrar tu ID. Intenta de nuevo.");activeTarget=id;status("sendStatus","Buscando "+id+"…");try{await engine.connectTo(id);status("sendStatus","Conectado con "+id+". Selecciona los archivos.");$("file").click();}catch(error){status("sendStatus",error.message);}});
-  $("file").addEventListener("change",async event=>{const files=Array.from(event.target.files||[]);event.target.value="";for(const file of files){if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 2 GB.");continue;}try{$("progress").hidden=false;$("bar").style.width="0%";status("sendStatus","Esperando aceptación de "+activeTarget+": "+file.name);await engine.sendFile(file,activeTarget,fraction=>{const pct=Math.round(fraction*100);$("bar").style.width=pct+"%";status("sendStatus","Enviando "+file.name+" · "+pct+"%");});status("sendStatus","Transferencia completada: "+file.name);addHistory(file.name,"Enviado a "+activeTarget);}catch(error){status("sendStatus",error.message);}}setTimeout(()=>{$("progress").hidden=true;$("bar").style.width="0%";},1200);});
+  function openPicker(kind){
+    const id=normalize($("remoteId").value);
+    if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)){status("sendStatus","Primero escribe el TuruDrop ID del destinatario.");$("remoteId").focus();return;}
+    if(id===ownId){status("sendStatus","Ese es tu propio ID.");return;}
+    activeTarget=id;
+    status("sendStatus",kind==="photos"?"Selecciona las fotos o videos que deseas enviar.":"Selecciona los archivos que deseas enviar.");
+    // Must be called synchronously during the user's tap; iOS Safari blocks delayed file-picker clicks.
+    $(kind==="photos"?"photos":"file").click();
+  }
+  $("connectBtn").addEventListener("click",()=>openPicker("files"));
+  $("photosBtn").addEventListener("click",()=>openPicker("photos"));
+  async function transferSelected(files){
+    if(!files.length)return;
+    const target=activeTarget;
+    if(!target){status("sendStatus","Selecciona primero el ID del destinatario.");return;}
+    status("sendStatus","Conectando con "+target+"…");
+    if(!await register()){status("sendStatus","No se pudo registrar tu ID. Comprueba tu conexión y vuelve a intentarlo.");return;}
+    try{
+      await engine.connectTo(target);
+      status("sendStatus","Conectado con "+target+". Iniciando envío…");
+      for(const file of files){
+        if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 2 GB.");continue;}
+        try{
+          $("progress").hidden=false;$("bar").style.width="0%";
+          status("sendStatus","Esperando aceptación de "+target+": "+file.name);
+          await engine.sendFile(file,target,fraction=>{const pct=Math.round(fraction*100);$("bar").style.width=pct+"%";status("sendStatus","Enviando "+file.name+" · "+pct+"%");});
+          status("sendStatus","Transferencia completada: "+file.name);
+          addHistory(file.name,"Enviado a "+target);
+        }catch(error){status("sendStatus",error.message);break;}
+      }
+    }catch(error){status("sendStatus",error.message);}
+    setTimeout(()=>{$("progress").hidden=true;$("bar").style.width="0%";},1200);
+  }
+  $("file").addEventListener("change",event=>{const files=Array.from(event.target.files||[]);event.target.value="";transferSelected(files);});
+  $("photos").addEventListener("change",event=>{const files=Array.from(event.target.files||[]);event.target.value="";transferSelected(files);});
   $("copyBtn").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(ownId);status("connectionStatus","ID copiado.");}catch{window.prompt("Copia tu TuruDrop ID",ownId);}});
   $("shareBtn").addEventListener("click",async()=>{const data={title:"TuruDrop",text:"Envíame archivos por TuruDrop. Mi ID es "+ownId};try{if(navigator.share)await navigator.share(data);else window.prompt("Comparte tu ID",data.text);}catch{}});
   $("acceptBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(true);addHistory("Solicitud aceptada",incoming.name);incoming=null;$("modal").classList.remove("show");status("sendStatus","Recibiendo archivo…");});
