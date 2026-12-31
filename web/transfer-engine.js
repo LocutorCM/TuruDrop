@@ -299,9 +299,13 @@
   let receiving = null;
   const pendingCompletions = new Map();
   function failReceiving(message) {
-    const transferId = receiving?.transferId;
+    const current = receiving;
+    const transferId = current?.transferId;
     if (transferId) { try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId, message })); } catch {} }
     receiving = null;
+    if (current?.opfs) {
+      Promise.resolve(current.opfs.writable.abort?.()).catch(() => {}).finally(() => current.opfs.folder.removeEntry(current.opfs.storedName).catch(() => {}));
+    }
     emit("error", { message });
   }
   function settleCompletion(message) {
@@ -323,15 +327,24 @@
           if (window.TuruDropNative?.beginReceive) {
             receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime);
           } else if (navigator.storage?.getDirectory) {
-            const root = await navigator.storage.getDirectory();
-            const folder = await root.getDirectoryHandle("TuruDrop", { create: true });
-            const safeName = String(msg.name || "archivo").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 160);
-            const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + safeName;
-            const handle = await folder.getFileHandle(storedName, { create: true });
-            const writable = await handle.createWritable();
-            receiving.opfs = { handle, writable, folder, storedName };
+            try {
+              const root = await navigator.storage.getDirectory();
+              const folder = await root.getDirectoryHandle("TuruDrop", { create: true });
+              const safeName = String(msg.name || "archivo").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 160);
+              const storedName = Date.now() + "-" + crypto.randomUUID() + "-" + safeName;
+              const handle = await folder.getFileHandle(storedName, { create: true });
+              if (typeof handle.createWritable === "function") {
+                const writable = await handle.createWritable();
+                receiving.opfs = { handle, writable, folder, storedName };
+              } else if (msg.size > 2 * 1024 * 1024 * 1024) {
+                throw new Error("Este Safari no admite escritura por bloques para archivos de 10 GB. Actualiza iOS/Safari a una versión compatible.");
+              }
+            } catch (storageError) {
+              if (msg.size > 2 * 1024 * 1024 * 1024) throw storageError;
+              receiving.opfs = null;
+            }
           } else if (msg.size > 2 * 1024 * 1024 * 1024) {
-            throw new Error("Este navegador no ofrece almacenamiento de archivos por bloques. Para archivos mayores de 2 GB se necesita almacenamiento del sistema compatible.");
+            throw new Error("Este navegador no ofrece almacenamiento de archivos por bloques. Para archivos mayores de 2 GB se necesita una versión compatible de iOS/Safari.");
           }
         } catch (error) {
           const message = "No se pudo preparar el almacenamiento para recibir el archivo: " + error.message;
