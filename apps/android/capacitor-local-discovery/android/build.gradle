@@ -1,0 +1,3 @@
+plugins { id 'com.android.library' }
+android { namespace 'com.locutorcm.turudrop.discovery'; compileSdk 35; defaultConfig { minSdk 23 } }
+dependencies { implementation project(':capacitor-android') }
