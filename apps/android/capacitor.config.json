@@ -1,0 +1,8 @@
+{
+  "appId": "com.locutorcm.turudrop",
+  "appName": "TuruDrop",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
