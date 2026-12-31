@@ -5,6 +5,7 @@
   let activeMode = "local";
   let remoteTarget = "";
   let connected = false;
+  let registrationTask = null;
   let incoming = null;
   let verificationCode = '';
   let localIncoming = null;
@@ -52,6 +53,7 @@
     drawNearby();
   }
   async function startNearby() {
+    drawNearby();
     if (discoveryStarted) return;
     discoveryStarted = true;
     try {
@@ -124,26 +126,35 @@
   }
 
   async function register() {
-    if (!signalUrl) {
-      status("idStatus", "Falta configurar el servidor WSS para activar TuruDrop ID.");
-      status("settingsStatus", "TuruDrop ID pendiente: falta el servidor de señalización.");
-      document.querySelectorAll(".status").forEach(el => {
-        if (el.textContent.includes("En línea por internet")) el.textContent = "● Sin conexión: servicio pendiente de configurar";
-      });
-      return;
-    }
-    try {
-      const id = $("myId")?.textContent || "";
-      await engine.connect(id);
-      connected = true;
-      document.querySelectorAll(".status").forEach(el => {
-        if (el.textContent.includes("En línea por internet")) el.textContent = "● En línea por internet";
-      });
-    } catch (e) {
-      connected = false;
-      status("idStatus", e.message);
-      status("settingsStatus", e.message);
-    }
+    if (connected) return true;
+    if (registrationTask) return registrationTask;
+    registrationTask = (async () => {
+      if (!signalUrl) {
+        status("idStatus", "Falta configurar el servidor WSS para activar TuruDrop ID.");
+        status("settingsStatus", "TuruDrop ID pendiente: falta el servidor de señalización.");
+        const badge = $("v-id")?.querySelector(".status");
+        if (badge) badge.textContent = "● Sin conexión: servicio pendiente de configurar";
+        return false;
+      }
+      try {
+        const id = $("myId")?.textContent || "";
+        await engine.connect(id);
+        connected = true;
+        const badge = $("v-id")?.querySelector(".status");
+        if (badge) badge.textContent = "● En línea por internet · ID registrado";
+        status("settingsStatus", "TuruDrop ID conectado y registrado en el servidor.");
+        return true;
+      } catch (e) {
+        connected = false;
+        const badge = $("v-id")?.querySelector(".status");
+        if (badge) badge.textContent = "● Sin conexión: " + e.message;
+        status("idStatus", e.message);
+        status("settingsStatus", e.message);
+        return false;
+      }
+    })();
+    try { return await registrationTask; }
+    finally { registrationTask = null; }
   }
 
   engine.on("verification-code", data => { verificationCode = data.code; status("sendStatus", "Código de verificación: " + data.code + " · Debe coincidir en ambos dispositivos."); });
@@ -169,7 +180,12 @@
   engine.on("received", saveReceived);
   engine.on("delivery", msg => { if (!msg.ok) status("sendStatus", "El destinatario no está conectado. Abre TuruDrop en su dispositivo."); });
   engine.on("error", msg => status("sendStatus", msg.message || "Error de transferencia"));
-  engine.on("offline", () => { connected = false; status("idStatus", "Desconectado del servicio de señalización"); });
+  engine.on("offline", () => {
+    connected = false;
+    const badge = $("v-id")?.querySelector(".status");
+    if (badge) badge.textContent = "● Desconectado del servicio de señalización";
+    status("idStatus", "Desconectado del servicio de señalización; se intentará reconectar.");
+  });
   engine.on("connection", state => {
     if (state.state === "failed") status("sendStatus", "No se pudo establecer la conexión directa. Puede requerirse TURN.");
   });
@@ -248,6 +264,7 @@
   };
   window.simulate = function() { alert("La recepción de demostración fue desactivada. Las solicitudes reales llegarán cuando TuruDrop ID esté conectado."); };
 
+  if (signalUrl) setInterval(() => { if (!connected && !registrationTask) register(); }, 20000);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", register);
   else setTimeout(register, 0);
 })();
