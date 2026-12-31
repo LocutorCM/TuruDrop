@@ -63,7 +63,7 @@
           if (peer?.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
           else if (pendingIce.length < 256) pendingIce.push(msg.candidate);
         }
-      } else if (msg.type === "transfer-request") receiveRequest(msg);
+      } else if (msg.type === "transfer-request") { msg.transport = viaLocal ? "local" : "internet"; receiveRequest(msg); }
       else if (msg.type === "transfer-response") {
         if (pendingResolve && msg.transferId === pendingTransferId) { const done = pendingResolve; pendingResolve = null; done(msg); }
       } else if (msg.type === "delivery") emit("delivery", msg);
@@ -142,6 +142,7 @@
     });
   }
   async function connectTo(id) {
+    activeTransport = 'internet';
     const to = String(id).toUpperCase();
     if (to === ownId) throw new Error("No puedes enviarte archivos a ti mismo");
     if (!(await lookup(to))) throw new Error("Ese TuruDrop ID no está conectado. El destinatario debe abrir TuruDrop.");
