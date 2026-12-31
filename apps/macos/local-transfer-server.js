@@ -39,8 +39,11 @@ function start(callback = () => {}) {
           }
           const host = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
           const port = Number(message._replyPort);
+          const senderId = String(message._fromId || 'TuruDrop local').slice(0, 80);
           if (!Number.isInteger(port) || port < 1 || port > 65535) { res.writeHead(400); return res.end("Invalid reply port"); }
           delete message._replyPort;
+          delete message._fromId;
+          message.from = senderId;
           message._sourceHost = host;
           message._sourcePort = port;
           if (inbox.length >= 500) { res.writeHead(429); return res.end("Signal queue full"); }
