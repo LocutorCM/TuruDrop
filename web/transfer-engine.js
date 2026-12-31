@@ -4,7 +4,7 @@
   const CHUNK_SIZE = 48 * 1024;
   const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
   let ICE_SERVERS = window.TURUDROP_ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
-  let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
+  let socket, socketGeneration = 0, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
   let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null, registerReject = null;
@@ -43,36 +43,35 @@
     activeTransport = 'internet';
     ownId = String(id).trim().toUpperCase();
     if (!SIGNAL_URL) throw new Error("Falta configurar TURUDROP_SIGNAL_URL (WSS) para TuruDrop ID.");
-    if (socket && socket.readyState !== WebSocket.CLOSED) {
-      try { socket.close(1000, "Reconnecting"); } catch {}
-    }
+    const generation = ++socketGeneration;
+    const previous = socket;
+    if (previous && previous.readyState !== WebSocket.CLOSED) { try { previous.close(1000, "Reconnecting"); } catch {} }
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (error, value) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        registerResolve = null;
-        registerReject = null;
+        if (generation === socketGeneration) { registerResolve = null; registerReject = null; }
         if (error) reject(error); else resolve(value);
       };
-      socket = new WebSocket(SIGNAL_URL);
-      registerResolve = value => finish(null, value);
-      registerReject = error => finish(error);
-      const timeout = setTimeout(() => {
-        try { socket?.close(); } catch {}
-        finish(new Error("Tiempo agotado conectando con señalización; se volverá a intentar."));
-      }, 45000);
-      socket.onopen = () => {
-        try { sendSignal({ type: "register", id: ownId }, "internet"); }
-        catch (error) { finish(error); }
+      const currentSocket = new WebSocket(SIGNAL_URL);
+      socket = currentSocket;
+      registerResolve = value => { if (generation === socketGeneration) finish(null, value); };
+      registerReject = error => { if (generation === socketGeneration) finish(error); };
+      const timeout = setTimeout(() => { try { currentSocket.close(); } catch {} finish(new Error("Tiempo agotado conectando con señalización; se volverá a intentar.")); }, 45000);
+      currentSocket.onopen = () => {
+        if (generation !== socketGeneration) return;
+        try { currentSocket.send(JSON.stringify({ type: "register", id: ownId })); } catch (error) { finish(error); }
       };
-      socket.onmessage = event => {
+      currentSocket.onmessage = event => {
+        if (generation !== socketGeneration) return;
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         processSignal(msg);
       };
-      socket.onerror = () => finish(new Error("No se pudo conectar al servidor de señalización"));
-      socket.onclose = () => {
+      currentSocket.onerror = () => { if (generation === socketGeneration) finish(new Error("No se pudo conectar al servidor de señalización")); };
+      currentSocket.onclose = () => {
+        if (generation !== socketGeneration) return;
         if (!settled) finish(new Error("Se cerró la conexión con el servidor de señalización"));
         emit("offline", {});
       };
