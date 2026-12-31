@@ -93,6 +93,14 @@ app.whenReady().then(() => {
     if (!entry.stream.write(buffer)) await new Promise(resolve => entry.stream.once("drain", resolve));
     return true;
   });
+  ipcMain.handle("turudrop:receive-cancel", async (_event, token) => {
+    const entry = receiveStreams.get(token);
+    if (!entry) return true;
+    receiveStreams.delete(token);
+    await new Promise(resolve => { try { entry.stream.destroy(); } catch {} resolve(); });
+    try { fs.unlinkSync(entry.filePath); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    return true;
+  });
   ipcMain.handle("turudrop:receive-finish", async (_event, token) => {
     const entry = receiveStreams.get(token);
     if (!entry) throw new Error("Destino de archivo no encontrado");
