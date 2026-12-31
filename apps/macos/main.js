@@ -3,6 +3,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const localDiscovery = require("./local-discovery");
+const localTransferServer = require("./local-transfer-server");
 const receiveStreams = new Map();
 
 function createWindow() {
@@ -65,8 +66,9 @@ app.whenReady().then(() => {
     receiveStreams.delete(token);
     return entry.filePath;
   });
+  localTransferServer.start().then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on("before-quit", () => localDiscovery.close());
+app.on("before-quit", () => { localDiscovery.close(); localTransferServer.stop(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
