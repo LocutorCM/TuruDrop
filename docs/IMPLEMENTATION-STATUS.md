@@ -1,35 +1,48 @@
 # TuruDrop implementation status
 
-## Implemented in the repository
-- Android UI shell based on the supplied Android HTML.
-- macOS Electron UI shell based on the supplied macOS HTML.
-- WebRTC data-channel transfer engine with 48 KiB chunks, backpressure, per-chunk SHA-256 checks, a 2 GiB per-file guard, and buffering for ICE candidates that arrive before the remote description.
-- Receiver adapters: Electron streams received chunks to `~/Downloads/TuruDrop`; Android uses the Capacitor Filesystem plugin when available.
-- WebSocket signaling service that maintains online ID-to-connection mappings in memory and forwards WebRTC negotiation/transfer metadata only.
-- HTTP health endpoint at `/health`.
-- Render Blueprint (`render.yaml`) and Dockerfile.
-- Separate GitHub Actions workflows for Android debug APK and Intel macOS DMG.
+Updated: 2026-12-30
 
-## Not complete / not verified
-- **Signaling deployment:** no real Render service hostname has been provided or verified. Both app configuration files intentionally keep `TURUDROP_SIGNAL_URL` empty.
-- **TuruDrop ID:** must be tested between a real Android device and the Mac after deployment. STUN is configured; TURN credentials are not.
-- **Permanent ID ownership:** current signaling registration is ephemeral and held in server memory. It is not an authenticated permanent account registry.
-- **Nearby/offline:** native Android NSD and macOS Bonjour discovery plus direct local transport still need implementation.
-- Android large-file streaming, low-storage handling, and background behavior require device testing.
-- No signed Android release or signed macOS distribution has been produced.
+## Present in the repository
 
-## Deploy signaling
-1. Open the [TuruDrop Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop), sign in, and connect GitHub if prompted.
-2. Render reads `render.yaml` and creates the `turudrop-signaling` web service.
-3. Open `https://YOUR-SERVICE.onrender.com/health`. Confirm `ok: true` and `fileStorage: false`.
-4. Use `wss://YOUR-SERVICE.onrender.com` as the WebSocket URL.
-5. Set that exact URL in `apps/android/www/config.js` and `apps/macos/renderer/config.js`, then rebuild both apps.
+- Android Capacitor application and macOS Electron application, retaining the supplied interfaces.
+- TuruDrop ID WebRTC engine: 48 KiB chunks, data-channel backpressure, per-chunk SHA-256 verification, 2 GiB per-file guard, receiver approval, and buffering for early ICE candidates.
+- WebSocket signaling server. It forwards SDP, ICE, and transfer metadata only; it does not accept or store file contents.
+- Render Blueprint and `/health` endpoint.
+- TuruDrop ID endpoint is configured in both apps as `wss://turudrop-signaling.onrender.com`.
+- Nearby discovery code: Android NSD and macOS Bonjour.
+- Nearby transport code currently uses direct HTTP upload on the local network, with receiver approval and progress UI. **This transport is not encrypted and must not be used for confidential files. It does not yet meet the approved end-to-end encryption requirement.**
+- Android debug APK and Intel macOS DMG workflows completed successfully:
+  - [Android workflow](https://github.com/LocutorCM/TuruDrop/actions/runs/52881006059)
+  - [macOS workflow](https://github.com/LocutorCM/TuruDrop/actions/runs/52881122462)
 
-The signaling service must never receive file bytes. File contents travel over the encrypted WebRTC data channel. If the recipient is offline, no file is queued or stored.
+## Still required before calling TuruDrop ready
+
+1. Replace the nearby HTTP upload path with a local WebRTC data channel (DTLS encrypted), using local-only signaling over the discovered LAN peers so Nearby continues to work without Internet.
+2. Verify the Render service and WSS endpoint from the running apps. The URL is configured, but service health and actual device-to-device transfer have not been confirmed.
+3. Configure a TURN service and credentials for restrictive NAT/firewall networks. STUN alone cannot guarantee connectivity.
+4. Test Android-to-Mac and Mac-to-Android on the same Wi-Fi, then test TuruDrop ID across separate networks.
+5. Test file integrity, receiver accept/reject, 2 GB handling, disconnects, storage limits, and Android background behavior on physical devices.
+6. Add authenticated ID ownership before treating TuruDrop IDs as verified identities. Current registrations are temporary in-memory connection handles and can be claimed by whoever connects first.
+7. Prepare signed release builds after functional tests pass.
+
+## Security and storage guarantees
+
+- TuruDrop ID file bytes are intended to travel over WebRTC's DTLS-protected data channel. The signaling server handles negotiation and metadata only.
+- Nearby currently uses HTTP and is not encrypted; this is a known blocker.
+- No cloud file storage or offline delivery queue is implemented.
+- A recipient must be online to receive a transfer.
+- The 2 GB limit is a software guard, not a guarantee that every device has enough storage or memory.
+
+## Render verification
+
+Configured endpoint: `wss://turudrop-signaling.onrender.com`
+
+The health URL is `https://turudrop-signaling.onrender.com/health`. It has not been independently confirmed as healthy in this status update. A configured URL is not proof that the Render deployment is running.
 
 ## Build artifacts
-GitHub Actions uploads:
-- `TuruDrop-Android-debug`: debug APK artifact.
-- `TuruDrop-macOS-Intel`: Intel DMG artifact.
 
-A successful workflow means the app compiled; it does not prove that discovery or transfer works on devices.
+The two successful workflows above upload:
+- `TuruDrop-Android-debug`
+- `TuruDrop-macOS-Intel`
+
+A successful build proves compilation only. It does not prove network discovery, signaling, or end-to-end transfer.
