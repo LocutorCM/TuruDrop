@@ -78,7 +78,27 @@
   $("acceptBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(true);addHistory("Solicitud aceptada",incoming.name);incoming=null;$("modal").classList.remove("show");status("sendStatus","Recibiendo archivo…");});
   $("rejectBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(false);addHistory("Transferencia rechazada",incoming.name);incoming=null;$("modal").classList.remove("show");});
   engine.on("incoming",request=>{incoming=request;$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
-  engine.on("received",item=>{const url=URL.createObjectURL(item.blob),link=document.createElement("a");link.href=url;link.download=item.name||"archivo";link.rel="noopener";link.textContent="Guardar "+(item.name||"archivo");const entry={name:item.name||"Archivo recibido",detail:(item.size||0)+" bytes · Transferencia directa"};received.unshift(entry);render();const node=document.createElement("div");node.className="item";node.append(link);$("receivedList").prepend(node);status("sendStatus","Archivo recibido. Abre Recibidos y pulsa Guardar para llevarlo a Archivos.");showView("received");addHistory(entry.name,"Recibido mediante TuruDrop ID");setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);});
+  async function saveOnDevice(file){
+    try{
+      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:"Guardar archivo recibido"});
+        status("sendStatus","Abre la opción Guardar en Archivos para elegir la carpeta.");
+        return;
+      }
+    }catch(error){if(error&&error.name==="AbortError")return;status("sendStatus","No se abrió el selector del sistema. Usa Descargar para guardar el archivo.");}
+    const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name||"archivo";a.textContent="Descargar "+(file.name||"archivo");a.click();setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+  }
+  engine.on("received",item=>{
+    const file=new File([item.blob],item.name||"archivo",{type:item.mime||item.blob.type||"application/octet-stream"});
+    const entry={name:file.name,detail:(item.size||file.size)+" bytes · Transferencia directa"};
+    received.unshift(entry);render();
+    const node=document.createElement("div");node.className="item";
+    const name=document.createElement("b");name.textContent=file.name;
+    const save=document.createElement("button");save.className="btn";save.textContent="Guardar en Archivos / Elegir ubicación";save.addEventListener("click",()=>saveOnDevice(file));
+    node.append(name,document.createElement("br"),save);$("receivedList").prepend(node);
+    status("sendStatus","Archivo recibido. Pulsa Guardar para elegir dónde almacenarlo.");
+    showView("received");addHistory(entry.name,"Recibido mediante TuruDrop ID");
+  });
   engine.on("offline",()=>{connected=false;status("connectionStatus","● Conexión perdida · Reconectando…");scheduleReconnect();});
   engine.on("error",error=>status("sendStatus",error.message||"Error de transferencia."));
   engine.on("connection",state=>{if(state.state==="failed")status("sendStatus","No se pudo establecer conexión directa. Puede requerirse TURN.");});
