@@ -320,9 +320,13 @@
       if (msg.kind === "file-start") {
         if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message: "Metadatos de archivo inválidos" })); return emit("error", { message: "Metadatos de archivo inválidos" }); }
         receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
-        if (window.TuruDropNative?.beginReceive) {
-          try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
-          catch (error) { const message = "No se pudo crear el archivo de destino: " + error.message; try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {} emit("error", { message }); receiving = null; return; }
+        const androidSave = window.Capacitor?.Plugins?.TuruDropLocalDiscovery;
+        if (androidSave?.beginReceive || window.TuruDropNative?.beginReceive) {
+          try {
+            if (androidSave?.beginReceive) receiving.sink = await androidSave.beginReceive({ name: msg.name, mime: msg.mime || "application/octet-stream" });
+            else receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime);
+            receiving.saveTarget = androidSave?.beginReceive ? "android" : "mac";
+          } catch (error) { const message = "No se pudo elegir la ubicación de guardado: " + error.message; try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {} emit("error", { message }); receiving = null; return; }
         }
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
@@ -332,7 +336,10 @@
         }
         const completed = receiving;
         try {
-          if (completed.sink && window.TuruDropNative?.finishReceive) {
+          if (completed.sink && completed.saveTarget === "android") {
+            const saved = await window.Capacitor.Plugins.TuruDropLocalDiscovery.finishReceive({ token: completed.sink.token });
+            emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath: saved.uri });
+          } else if (completed.sink && window.TuruDropNative?.finishReceive) {
             const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
             emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
           } else {
@@ -362,7 +369,11 @@
     const actual = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
     if (expected.some((v, i) => v !== actual[i])) return failReceiving("Falló la verificación de integridad de un bloque");
     try {
-      if (receiving.sink && window.TuruDropNative?.appendReceive) await window.TuruDropNative.appendReceive(receiving.sink, chunk);
+      if (receiving.sink && receiving.saveTarget === "android") {
+        const bytes = new Uint8Array(chunk); let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        await window.Capacitor.Plugins.TuruDropLocalDiscovery.appendReceive({ token: receiving.sink.token, data: btoa(binary) });
+      } else if (receiving.sink && window.TuruDropNative?.appendReceive) await window.TuruDropNative.appendReceive(receiving.sink, chunk);
       else receiving.chunks.push(chunk);
     } catch (error) {
       failReceiving("Error guardando un bloque del archivo: " + error.message);
