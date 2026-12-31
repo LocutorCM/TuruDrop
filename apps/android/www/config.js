@@ -1,5 +1,5 @@
-/* Signaling URL is supplied after the no-storage signaling service is deployed. */
-window.TURUDROP_SIGNAL_URL = "";
+/* Secure WebSocket endpoint for the no-storage signaling service. */
+window.TURUDROP_SIGNAL_URL = "wss://turudrop-signaling.onrender.com";
 (() => {
   const fs = window.Capacitor?.Plugins?.Filesystem;
   if (!fs) return;
