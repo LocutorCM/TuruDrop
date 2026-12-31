@@ -1,6 +1,10 @@
 package com.locutorcm.turudrop.discovery;
 
 import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.*;
+import android.os.ParcelUuid;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
@@ -22,8 +26,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
 
-@CapacitorPlugin(name = "TuruDropLocalDiscovery", permissions = { @Permission(alias = "nearbyWifi", strings = { Manifest.permission.NEARBY_WIFI_DEVICES }) })
+@CapacitorPlugin(name = "TuruDropLocalDiscovery", permissions = { @Permission(alias = "nearbyWifi", strings = { Manifest.permission.NEARBY_WIFI_DEVICES }), @Permission(alias = "bleScan", strings = { Manifest.permission.BLUETOOTH_SCAN }), @Permission(alias = "bleAdvertise", strings = { Manifest.permission.BLUETOOTH_ADVERTISE }), @Permission(alias = "bleConnect", strings = { Manifest.permission.BLUETOOTH_CONNECT }), @Permission(alias = "bleLocation", strings = { Manifest.permission.ACCESS_FINE_LOCATION }) })
 public class TuruDropLocalDiscoveryPlugin extends Plugin {
     private static final String TYPE = "_turudrop._tcp.";
     private static final int MAX_SIGNAL = 64 * 1024;
@@ -36,11 +41,48 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     private final ArrayDeque<JSONObject> inbox = new ArrayDeque<>();
     private ServerSocket server;
     private volatile boolean serving;
+    private static final ParcelUuid BLE_SERVICE = new ParcelUuid(UUID.fromString("8f3a7c10-6d2b-4e91-a5c8-545552554452"));
+    private BluetoothAdapter bluetooth;
+    private BluetoothLeScanner bleScanner;
+    private BluetoothLeAdvertiser bleAdvertiser;
+    private ScanCallback bleScanCallback;
+    private AdvertiseCallback bleAdvertiseCallback;
+    private final Map<String, String> blePeers = new ConcurrentHashMap<>();
 
     @Override public void load() {
         nsd = (NsdManager) getContext().getSystemService(Context.NSD_SERVICE);
     }
 
+    private boolean hasPermission(String permission) { return Build.VERSION.SDK_INT < 23 || getContext().checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+    private void withBlePermissions(PluginCall call, boolean scanning) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            String[] needed = scanning ? new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT } : new String[] { Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT };
+            boolean missing = false; for (String permission : needed) if (!hasPermission(permission)) missing = true;
+            if (missing) { requestPermissionForAliases(scanning ? new String[] {"bleScan", "bleConnect"} : new String[] {"bleAdvertise", "bleConnect"}, call, scanning ? "bleScanPermissionCallback" : "bleAdvertisePermissionCallback"); return; }
+        } else if (Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { requestPermissionForAlias("bleLocation", call, scanning ? "bleScanPermissionCallback" : "bleAdvertisePermissionCallback"); return; }
+        if (scanning) startBleScan(call); else startBleAdvertise(call);
+    }
+    @PermissionCallback private void bleScanPermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasPermission(Manifest.permission.BLUETOOTH_SCAN) || !hasPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para buscar dispositivos cercanos."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para detectar Bluetooth."); return; } startBleScan(call); }
+    @PermissionCallback private void bleAdvertisePermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE) || !hasPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para anunciar este dispositivo."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para anunciar Bluetooth."); return; } startBleAdvertise(call); }
+    @PluginMethod public void startBluetoothDiscovery(PluginCall call) { withBlePermissions(call, true); }
+    @PluginMethod public void startBluetoothAdvertising(PluginCall call) { withBlePermissions(call, false); }
+    @PluginMethod public void stopBluetoothDiscovery(PluginCall call) { stopBleScan(); call.resolve(); }
+    @PluginMethod public void stopBluetoothAdvertising(PluginCall call) { stopBleAdvertise(); call.resolve(); }
+    private BluetoothAdapter getBluetoothAdapter() { BluetoothManager manager = (BluetoothManager) getContext().getSystemService(Context.BLUETOOTH_SERVICE); return manager == null ? null : manager.getAdapter(); }
+    private void startBleScan(PluginCall call) {
+        try { bluetooth = getBluetoothAdapter(); if (bluetooth == null || !bluetooth.isEnabled()) { call.reject("Activa Bluetooth para buscar dispositivos TuruDrop."); return; } bleScanner = bluetooth.getBluetoothLeScanner(); if (bleScanner == null) { call.reject("El escáner Bluetooth LE no está disponible."); return; } if (bleScanCallback != null) { call.resolve(); return; }
+            bleScanCallback = new ScanCallback() { @Override public void onScanResult(int callbackType, ScanResult result) { String name = result.getScanRecord() == null ? null : result.getScanRecord().getDeviceName(); if (name == null || name.trim().isEmpty()) name = result.getDevice().getName(); if (name == null || name.trim().isEmpty()) name = "Dispositivo TuruDrop"; String display = name.replaceFirst("(?i)^TuruDrop\\s*[•:-]?\\s*", "").trim(); if (display.isEmpty()) display = "Dispositivo TuruDrop"; JSObject event = new JSObject(); event.put("name", display); event.put("id", result.getDevice().getAddress()); event.put("source", "bluetooth"); notifyListeners("bluetoothDeviceFound", event); } @Override public void onScanFailed(int errorCode) { JSObject event = new JSObject(); event.put("message", "Bluetooth scan error " + errorCode); notifyListeners("bluetoothError", event); } };
+            ScanFilter filter = new ScanFilter.Builder().setServiceUuid(BLE_SERVICE).build(); ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(); bleScanner.startScan(java.util.Collections.singletonList(filter), settings, bleScanCallback); call.resolve();
+        } catch (Exception error) { stopBleScan(); call.reject("No se pudo iniciar Bluetooth BLE.", error); }
+    }
+    private void startBleAdvertise(PluginCall call) {
+        try { bluetooth = getBluetoothAdapter(); if (bluetooth == null || !bluetooth.isEnabled()) { call.reject("Activa Bluetooth para anunciar TuruDrop."); return; } bleAdvertiser = bluetooth.getBluetoothLeAdvertiser(); if (bleAdvertiser == null) { call.reject("Este dispositivo no admite anuncios Bluetooth LE."); return; } if (bleAdvertiseCallback != null) { call.resolve(); return; }
+            AdvertiseSettings settings = new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY).setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM).setConnectable(false).setTimeout(0).build(); AdvertiseData data = new AdvertiseData.Builder().addServiceUuid(BLE_SERVICE).setIncludeDeviceName(true).build();
+            bleAdvertiseCallback = new AdvertiseCallback() { @Override public void onStartSuccess(AdvertiseSettings actual) { android.util.Log.i("TuruDrop", "BLE advertising active"); } @Override public void onStartFailure(int errorCode) { JSObject event = new JSObject(); event.put("message", "Bluetooth advertise error " + errorCode); notifyListeners("bluetoothError", event); } }; bleAdvertiser.startAdvertising(settings, data, bleAdvertiseCallback); call.resolve();
+        } catch (Exception error) { stopBleAdvertise(); call.reject("No se pudo anunciar por Bluetooth BLE.", error); }
+    }
+    private void stopBleScan() { if (bleScanner != null && bleScanCallback != null) { try { bleScanner.stopScan(bleScanCallback); } catch (Exception ignored) {} } bleScanCallback = null; blePeers.clear(); }
+    private void stopBleAdvertise() { if (bleAdvertiser != null && bleAdvertiseCallback != null) { try { bleAdvertiser.stopAdvertising(bleAdvertiseCallback); } catch (Exception ignored) {} } bleAdvertiseCallback = null; }
     @PluginMethod public void startDiscovery(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("nearbyWifi") != PermissionState.GRANTED) {
             requestPermissionForAlias("nearbyWifi", call, "startDiscoveryPermissionCallback");
@@ -268,6 +310,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     }
     @Override protected void handleOnDestroy() {
         stopDiscoveryInternal();
+        stopBleScan(); stopBleAdvertise();
         if (registration != null) { try { nsd.unregisterService(registration); } catch (Exception ignored) {} registration = null; }
         stopServer();
     }
