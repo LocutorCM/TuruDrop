@@ -64,11 +64,22 @@ app.whenReady().then(() => {
     return { started: true };
   });
   ipcMain.handle("turudrop:local-discovery-stop", async () => { localDiscovery.stopDiscovery(); return { stopped: true }; });
-  ipcMain.handle("turudrop:receive-begin", async (_event, name) => {
-    const folder = path.join(app.getPath("downloads"), "TuruDrop");
-    fs.mkdirSync(folder, { recursive: true });
+  ipcMain.handle("turudrop:receive-begin", async (_event, name, askLocation = true) => {
     const safe = String(name || "archivo").replace(/[\\\\/:*?"<>|]/g, "_").slice(0, 180);
-    const filePath = path.join(folder, Date.now() + "-" + safe);
+    let filePath;
+    if (askLocation) {
+      const result = await dialog.showSaveDialog({
+        title: "¿Dónde quieres guardar el archivo recibido?",
+        defaultPath: path.join(app.getPath("downloads"), safe),
+        buttonLabel: "Guardar"
+      });
+      if (result.canceled || !result.filePath) throw new Error("Guardado cancelado por el usuario.");
+      filePath = result.filePath;
+    } else {
+      const folder = path.join(app.getPath("downloads"), "TuruDrop");
+      fs.mkdirSync(folder, { recursive: true });
+      filePath = path.join(folder, Date.now() + "-" + safe);
+    }
     const token = randomUUID();
     const stream = fs.createWriteStream(filePath, { flags: "wx" });
     receiveStreams.set(token, { stream, filePath });
