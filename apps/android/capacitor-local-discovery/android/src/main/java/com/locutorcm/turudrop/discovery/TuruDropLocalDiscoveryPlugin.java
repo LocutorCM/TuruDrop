@@ -1,5 +1,6 @@
 package com.locutorcm.turudrop.discovery;
 
+import android.Manifest;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
@@ -7,9 +8,12 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.*;
@@ -19,7 +23,7 @@ import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-@CapacitorPlugin(name = "TuruDropLocalDiscovery")
+@CapacitorPlugin(name = "TuruDropLocalDiscovery", permissions = { @Permission(alias = "nearbyWifi", strings = { Manifest.permission.NEARBY_WIFI_DEVICES }) })
 public class TuruDropLocalDiscoveryPlugin extends Plugin {
     private static final String TYPE = "_turudrop._tcp.";
     private static final int MAX_SIGNAL = 64 * 1024;
@@ -38,6 +42,22 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
     }
 
     @PluginMethod public void startDiscovery(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("nearbyWifi") != PermissionState.GRANTED) {
+            requestPermissionForAlias("nearbyWifi", call, "startDiscoveryPermissionCallback");
+            return;
+        }
+        startDiscoveryInternal(call);
+    }
+
+    @PermissionCallback private void startDiscoveryPermissionCallback(PluginCall call) {
+        if (getPermissionState("nearbyWifi") != PermissionState.GRANTED) {
+            call.reject("TuruDrop necesita permiso de dispositivos cercanos para buscar equipos por Wi-Fi.");
+            return;
+        }
+        startDiscoveryInternal(call);
+    }
+
+    private void startDiscoveryInternal(PluginCall call) {
         if (discovery != null) { call.resolve(); return; }
         try {
             WifiManager wifi = (WifiManager) getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
