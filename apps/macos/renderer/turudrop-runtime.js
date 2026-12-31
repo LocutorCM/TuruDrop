@@ -6,6 +6,7 @@
   let remoteTarget = "";
   let connected = false;
   let incoming = null;
+  let verificationCode = '';
   let localIncoming = null;
   const MAX = 2 * 1024 * 1024 * 1024;
   const signalUrl = window.TURUDROP_SIGNAL_URL || "";
@@ -89,7 +90,7 @@
     for (const file of files) {
       if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
       $("prog") && ($("prog").style.display = "block");
-      status("sendStatus", "Esperando aceptación por canal WebRTC cifrado: " + file.name);
+      status("sendStatus", "Esperando aceptación por WebRTC cifrado: " + file.name + " · Código: " + (verificationCode || "no disponible"));
       await engine.sendFile(file, selectedNearby.name, fraction => {
         const percent = Math.round(fraction * 100);
         $("bar") && ($("bar").style.width = percent + "%");
@@ -143,7 +144,7 @@
     }
   }
 
-  engine.on("verification-code", data => status("sendStatus", "Código de verificación del dispositivo: " + data.code + " · Debe coincidir en ambos dispositivos."));
+  engine.on("verification-code", data => { verificationCode = data.code; status("sendStatus", "Código de verificación: " + data.code + " · Debe coincidir en ambos dispositivos."); });
   engine.on("incoming", request => {
     incoming = request;
     const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB · Código de verificación: " + (request.verificationCode || "no disponible") + ". Compara el código en ambos dispositivos antes de aceptar.";
@@ -216,7 +217,7 @@
       if (!connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
       try {
         $("prog") && ($("prog").style.display = "block");
-        status("sendStatus", "Esperando aceptación de " + remoteTarget + ": " + file.name);
+        status("sendStatus", "Esperando aceptación de " + remoteTarget + ": " + file.name + " · Código: " + (verificationCode || "no disponible"));
         await engine.sendFile(file, remoteTarget, fraction => {
           const percent = Math.round(fraction * 100);
           $("bar") && ($("bar").style.width = percent + "%");
