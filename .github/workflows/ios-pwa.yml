@@ -1,0 +1,32 @@
+name: TuruDrop iOS PWA
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "render.yaml"
+      - ".github/workflows/ios-pwa.yml"
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate JavaScript
+        run: |
+          node --check web/config.js
+          node --check web/transfer-engine.js
+          node --check web/turudrop-runtime.js
+          node --check web/sw.js
+      - name: Validate PWA manifest and required assets
+        run: |
+          node -e "const m=require('./web/manifest.webmanifest'); if(m.display!=='standalone'||!m.icons?.length) process.exit(1); console.log('PWA manifest valid')"
+          test -s web/index.html
+          test -s web/icons/turudrop.svg
+          test -s web/icons/turudrop-512.png
+          test -s web/sw.js
+          grep -q 'wss://turudrop-signaling.onrender.com' web/config.js
+          echo "TuruDrop iOS PWA assets present"
