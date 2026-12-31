@@ -1,0 +1,30 @@
+name: TuruDrop macOS Intel BLE
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/macos/**"
+      - ".github/workflows/turudrop-macos-ble.yml"
+  workflow_dispatch:
+jobs:
+  build-macos:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/macos/package-lock.json
+      - name: Install dependencies
+        working-directory: apps/macos
+        run: npm install
+      - name: Compile native CoreBluetooth helper and DMG
+        working-directory: apps/macos
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TuruDrop-macOS-Intel-BLE
+          path: apps/macos/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 14
