@@ -1,5 +1,7 @@
 # TuruDrop
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop)
+
 TuruDrop is a cross-platform file-transfer application for Android and macOS.
 
 ## Transfer modes
@@ -26,8 +28,8 @@ TuruDrop is a cross-platform file-transfer application for Android and macOS.
 
 ## Deploy the signaling service on Render
 The repository includes `render.yaml`. To deploy it:
-1. Connect the GitHub repository `LocutorCM/TuruDrop` to your Render account.
-2. Create a new **Blueprint** and select this repository. Render reads `render.yaml` and creates the `turudrop-signaling` web service.
+1. Open the [TuruDrop Blueprint in Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/LocutorCM/TuruDrop) and sign in.
+2. Connect GitHub if asked. Keep branch `main` and Blueprint path `render.yaml`. Review and deploy the `turudrop-signaling` web service.
 3. Wait for the deployment to finish. Open the service URL followed by `/health`; it should return JSON with `"ok":true` and `"fileStorage":false`.
 4. Copy the service hostname and change `https://` to `wss://` for the WebSocket endpoint.
 5. Set `window.TURUDROP_SIGNAL_URL` to that WSS endpoint in both:
