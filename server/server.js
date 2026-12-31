@@ -36,8 +36,8 @@ const wss = new WebSocketServer({ server: http, maxPayload: MAX_SIGNAL_BYTES, pe
 
 wss.on("connection", ws => {
   let ownId = null;
-  let alive = true;
-  ws.on("pong", () => { alive = true; });
+  ws.isAlive = true;
+  ws.on("pong", () => { ws.isAlive = true; });
 
   ws.on("message", raw => {
     let msg;
