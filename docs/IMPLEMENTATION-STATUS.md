@@ -17,7 +17,7 @@ Updated: 2026-12-30
 ## Important security qualification
 
 - **File contents on both paths use WebRTC DTLS encryption.** Nearby uses HTTP only for local SDP/ICE/metadata signaling; no file bytes are sent through that HTTP endpoint.
-- Local signaling is not yet authenticated with a trusted device identity or a verified short authentication string. DTLS encrypts the data channel, but an active attacker able to impersonate or manipulate local signaling could attempt a man-in-the-middle attack. Do not treat Nearby as fully authenticated end-to-end security until device identity/pairing verification is implemented.
+- The apps now derive and display a six-digit comparison code from both DTLS fingerprints on the sender and receiver. Users must compare the displayed codes out-of-band before accepting. This is a manual safety check, not cryptographic enforcement: if users skip it, an active attacker able to impersonate or manipulate local signaling could attempt a man-in-the-middle attack.
 - TuruDrop ID signaling is protected by WSS to Render, but ID ownership is ephemeral and unauthenticated. IDs are connection handles, not permanent verified accounts.
 - STUN is configured. TURN is not configured; restrictive NAT/firewall networks may fail until a TURN relay and credentials are provided.
 - No cloud file storage or offline delivery queue is implemented. The recipient must be online.
