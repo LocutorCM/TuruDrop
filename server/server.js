@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 const PORT = Number(process.env.PORT || 8787);
 const MAX_SIGNAL_BYTES = 64 * 1024;
 const HEARTBEAT_MS = 30_000;
-const ID_PATTERN = /^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/;
+const ID_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,28}[A-Z0-9]$/;
 const TURN_URLS = String(process.env.TURN_URLS || "").split(",").map(value => value.trim()).filter(Boolean);
 const TURN_SHARED_SECRET = process.env.TURN_SHARED_SECRET || "";
 const TURN_USERNAME = process.env.TURN_USERNAME || "";
