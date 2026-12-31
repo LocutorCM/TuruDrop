@@ -119,7 +119,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
     try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
-    addHistory("⬇️", item.name, "Recibido por TuruDrop ID");
+    addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
   }
 
   async function register() {
