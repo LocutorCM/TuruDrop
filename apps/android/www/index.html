@@ -83,5 +83,5 @@ function reject(){$("modal").classList.remove("show");history.unshift({icon:"üö
 function render(){$("received").innerHTML=received.length?received.map(x=>`<div class="item"><div class="thumb">${x.icon}</div><div><b>${x.title}</b><br><span class="muted">${x.detail}</span></div></div>`).join(""):`<div class="empty">Todav√≠a no recibes nada.</div>`;$("history").innerHTML=history.length?history.map(x=>`<div class="item"><div class="thumb">${x.icon}</div><div><b>${x.title}</b><br><span class="muted">${x.detail}</span></div></div>`).join(""):`<div class="empty">Sin historial.</div>`;}
 render();
 </script>
-<script src="../../web/transfer-engine.js"></script><script src="../../web/turudrop-runtime.js"></script>
+<script src="config.js"></script><script src="transfer-engine.js"></script><script src="turudrop-runtime.js"></script>
 </body></html>
