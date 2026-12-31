@@ -1,70 +1,22 @@
 package com.locutorcm.turudrop.discovery;
-import android.content.Context;
-import android.net.nsd.NsdManager;
-import android.net.nsd.NsdServiceInfo;
-import android.net.wifi.WifiManager;
-import android.os.Build;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.JSObject;
-import com.getcapacitor.annotation.CapacitorPlugin;
-import java.net.InetAddress;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
-@CapacitorPlugin(name = "TuruDropLocalDiscovery")
+import android.content.Context;import android.net.nsd.NsdManager;import android.net.nsd.NsdServiceInfo;import android.net.wifi.WifiManager;import android.os.Build;import android.os.Environment;
+import com.getcapacitor.Plugin;import com.getcapacitor.PluginCall;import com.getcapacitor.PluginMethod;import com.getcapacitor.JSObject;import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.util.Map;import java.util.concurrent.ConcurrentHashMap;
+@CapacitorPlugin(name="TuruDropLocalDiscovery")
 public class TuruDropLocalDiscoveryPlugin extends Plugin {
- private static final String TYPE = "_turudrop._tcp.";
- private NsdManager nsd; private NsdManager.DiscoveryListener discovery;
- private NsdManager.RegistrationListener registration; private WifiManager.MulticastLock lock;
- private final Map<String,NsdServiceInfo> resolving = new ConcurrentHashMap<>();
- @Override public void load(){ nsd=(NsdManager)getContext().getSystemService(Context.NSD_SERVICE); }
- @PluginMethod public void startDiscovery(PluginCall call){
-  if(discovery!=null){call.resolve();return;}
-  try{
-   WifiManager wifi=(WifiManager)getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-   lock=wifi.createMulticastLock("TuruDrop-NSD");lock.setReferenceCounted(false);lock.acquire();
-   discovery=new NsdManager.DiscoveryListener(){
-    public void onDiscoveryStarted(String t){}
-    public void onServiceFound(NsdServiceInfo s){
-     if(!TYPE.equals(s.getServiceType()))return;String key=s.getServiceName();if(resolving.putIfAbsent(key,s)!=null)return;
-     if(Build.VERSION.SDK_INT>=34){
-      nsd.registerServiceInfoCallback(s,getContext().getMainExecutor(),new NsdManager.ServiceInfoCallback(){
-       public void onServiceInfoCallbackRegistrationFailed(int e){resolving.remove(key);}
-       public void onServiceUpdated(NsdServiceInfo info){emit(info);}
-       public void onServiceLost(){resolving.remove(key);notifyListeners("deviceLost",json(key,"",0));}
-       public void onServiceInfoCallbackUnregistered(){resolving.remove(key);}
-      });
-     }else nsd.resolveService(s,new NsdManager.ResolveListener(){
-      public void onResolveFailed(NsdServiceInfo x,int e){resolving.remove(key);}
-      public void onServiceResolved(NsdServiceInfo x){emit(x);}
-     });
-    }
-    public void onServiceLost(NsdServiceInfo s){resolving.remove(s.getServiceName());notifyListeners("deviceLost",json(s.getServiceName(),"",0));}
-    public void onDiscoveryStopped(String t){}
-    public void onStartDiscoveryFailed(String t,int e){stopInternal();}
-    public void onStopDiscoveryFailed(String t,int e){stopInternal();}
-   };
-   nsd.discoverServices(TYPE,NsdManager.PROTOCOL_DNS_SD,discovery);call.resolve();
-  }catch(Exception e){stopInternal();call.reject("No se pudo iniciar el descubrimiento Wi-Fi",e);}
- }
- @PluginMethod public void stopDiscovery(PluginCall c){stopInternal();c.resolve();}
- @PluginMethod public void startAdvertising(PluginCall c){
-  String name=c.getString("name","TuruDrop Android");Integer port=c.getInt("port");
-  if(port==null||port<1||port>65535){c.reject("Puerto local inválido");return;}
-  if(registration!=null){c.resolve();return;}
-  NsdServiceInfo info=new NsdServiceInfo();info.setServiceName(name.replaceAll("[^A-Za-z0-9_-]","-"));info.setServiceType(TYPE);info.setPort(port);
-  registration=new NsdManager.RegistrationListener(){
-   public void onServiceRegistered(NsdServiceInfo s){c.resolve();}
-   public void onRegistrationFailed(NsdServiceInfo s,int e){registration=null;c.reject("No se pudo publicar el dispositivo: "+e);}
-   public void onServiceUnregistered(NsdServiceInfo s){}
-   public void onUnregistrationFailed(NsdServiceInfo s,int e){}
-  };nsd.registerService(info,NsdManager.PROTOCOL_DNS_SD,registration);
- }
- @PluginMethod public void stopAdvertising(PluginCall c){if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}c.resolve();}
- private void emit(NsdServiceInfo s){InetAddress a=s.getHost();notifyListeners("deviceFound",json(s.getServiceName(),a==null?"":a.getHostAddress(),s.getPort()));}
- private JSObject json(String n,String h,int p){JSObject o=new JSObject();o.put("name",n);o.put("host",h);o.put("port",p);return o;}
- private void stopInternal(){if(discovery!=null){try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}discovery=null;}resolving.clear();if(lock!=null&&lock.isHeld()){lock.release();lock=null;}}
- @Override protected void handleOnDestroy(){stopInternal();if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}}
+ private static final String TYPE="_turudrop._tcp.";private static final long MAX=2L*1024*1024*1024;
+ private NsdManager nsd;private NsdManager.DiscoveryListener discovery;private NsdManager.RegistrationListener registration;private WifiManager.MulticastLock lock;private final Map<String,NsdServiceInfo> resolving=new ConcurrentHashMap<>();private ServerSocket server;private volatile boolean serving;
+ @Override public void load(){nsd=(NsdManager)getContext().getSystemService(Context.NSD_SERVICE);}
+ @PluginMethod public void startDiscovery(PluginCall c){if(discovery!=null){c.resolve();return;}try{WifiManager w=(WifiManager)getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);lock=w.createMulticastLock("TuruDrop-NSD");lock.setReferenceCounted(false);lock.acquire();discovery=new NsdManager.DiscoveryListener(){
+ public void onDiscoveryStarted(String t){}public void onServiceFound(NsdServiceInfo s){if(!TYPE.equals(s.getServiceType()))return;String k=s.getServiceName();if(resolving.putIfAbsent(k,s)!=null)return;if(Build.VERSION.SDK_INT>=34)nsd.registerServiceInfoCallback(s,getContext().getMainExecutor(),new NsdManager.ServiceInfoCallback(){public void onServiceInfoCallbackRegistrationFailed(int e){resolving.remove(k);}public void onServiceUpdated(NsdServiceInfo i){emit(i);}public void onServiceLost(){resolving.remove(k);notifyListeners("deviceLost",json(k,"",0));}public void onServiceInfoCallbackUnregistered(){resolving.remove(k);}});else nsd.resolveService(s,new NsdManager.ResolveListener(){public void onResolveFailed(NsdServiceInfo x,int e){resolving.remove(k);}public void onServiceResolved(NsdServiceInfo x){emit(x);}});}
+ public void onServiceLost(NsdServiceInfo s){resolving.remove(s.getServiceName());notifyListeners("deviceLost",json(s.getServiceName(),"",0));}public void onDiscoveryStopped(String t){}public void onStartDiscoveryFailed(String t,int e){stopDiscoveryInternal();}public void onStopDiscoveryFailed(String t,int e){stopDiscoveryInternal();}};nsd.discoverServices(TYPE,NsdManager.PROTOCOL_DNS_SD,discovery);c.resolve();}catch(Exception e){stopDiscoveryInternal();c.reject("No se pudo iniciar el descubrimiento Wi-Fi",e);}}
+ @PluginMethod public void stopDiscovery(PluginCall c){stopDiscoveryInternal();c.resolve();}
+ @PluginMethod public void startAdvertising(PluginCall c){String name=c.getString("name","TuruDrop Android");Integer port=c.getInt("port");if(port==null||port<1||port>65535){c.reject("Puerto inválido");return;}if(registration!=null){c.resolve();return;}try{server=new ServerSocket();server.setReuseAddress(true);server.bind(new InetSocketAddress(port));serving=true;new Thread(()->{while(serving)try{Socket s=server.accept();new Thread(()->upload(s)).start();}catch(IOException e){if(serving)android.util.Log.e("TuruDrop","accept",e);}},"TuruDrop-LAN").start();}catch(Exception e){c.reject("No se pudo iniciar el receptor local",e);return;}NsdServiceInfo info=new NsdServiceInfo();info.setServiceName(name.replaceAll("[^A-Za-z0-9_-]","-"));info.setServiceType(TYPE);info.setPort(port);registration=new NsdManager.RegistrationListener(){public void onServiceRegistered(NsdServiceInfo s){c.resolve();}public void onRegistrationFailed(NsdServiceInfo s,int e){registration=null;stopServer();c.reject("No se pudo publicar el dispositivo: "+e);}public void onServiceUnregistered(NsdServiceInfo s){}public void onUnregistrationFailed(NsdServiceInfo s,int e){}};nsd.registerService(info,NsdManager.PROTOCOL_DNS_SD,registration);}
+ @PluginMethod public void stopAdvertising(PluginCall c){if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}stopServer();c.resolve();}
+ private void upload(Socket socket){File dest=null;try(Socket s=socket;InputStream in=new BufferedInputStream(s.getInputStream());OutputStream out=new BufferedOutputStream(s.getOutputStream())){String req=line(in);if(req==null)return;String[] first=req.split(" ");Map<String,String> h=new java.util.HashMap<>();String l;while((l=line(in))!=null&&!l.isEmpty()){int p=l.indexOf(':');if(p>0)h.put(l.substring(0,p).trim().toLowerCase(),l.substring(p+1).trim());}if(first.length<2||!"POST".equals(first[0])||!"/upload".equals(first[1])){reply(out,404,"Not found");return;}long len=Long.parseLong(h.getOrDefault("content-length","-1"));if(len<0||len>MAX){reply(out,413,"Invalid size");return;}String name=URLDecoder.decode(h.getOrDefault("x-turudrop-name","archivo"),"UTF-8").replaceAll("[\\/:*?\"<>|]","_");if(name.length()>180)name=name.substring(0,180);File folder=new File(getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"TuruDrop");folder.mkdirs();dest=new File(folder,System.currentTimeMillis()+"-"+name);try(FileOutputStream f=new FileOutputStream(dest)){byte[] b=new byte[65536];long left=len;while(left>0){int n=in.read(b,0,(int)Math.min(b.length,left));if(n<0)throw new EOFException();f.write(b,0,n);left-=n;}}reply(out,201,"{\"ok\":true,\"name\":\""+name.replace("\"","_")+"\",\"size\":"+len+"}");}catch(Exception e){if(dest!=null)dest.delete();android.util.Log.e("TuruDrop","upload",e);}}
+ private String line(InputStream in)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();int c;while((c=in.read())!=-1){if(c==10)break;if(c!=13)b.write(c);if(b.size()>8192)throw new IOException("Header too long");}return c==-1&&b.size()==0?null:b.toString("UTF-8");}
+ private void reply(OutputStream o,int code,String body)throws IOException{byte[] b=body.getBytes(StandardCharsets.UTF_8);String reason=code==201?"Created":code==404?"Not Found":code==413?"Payload Too Large":"Bad Request";o.write(("HTTP/1.1 "+code+" "+reason+"\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-TuruDrop-Name\r\nContent-Type: application/json\r\nContent-Length: "+b.length+"\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));o.write(b);o.flush();}
+ private void emit(NsdServiceInfo s){InetAddress a=s.getHost();notifyListeners("deviceFound",json(s.getServiceName(),a==null?"":a.getHostAddress(),s.getPort()));}private JSObject json(String n,String h,int p){JSObject o=new JSObject();o.put("name",n);o.put("host",h);o.put("port",p);return o;}
+ private void stopServer(){serving=false;if(server!=null){try{server.close();}catch(Exception ignored){}server=null;}}private void stopDiscoveryInternal(){if(discovery!=null){try{nsd.stopServiceDiscovery(discovery);}catch(Exception ignored){}discovery=null;}resolving.clear();if(lock!=null&&lock.isHeld()){lock.release();lock=null;}}
+ @Override protected void handleOnDestroy(){stopDiscoveryInternal();if(registration!=null){try{nsd.unregisterService(registration);}catch(Exception ignored){}registration=null;}stopServer();}
 }
