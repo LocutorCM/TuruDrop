@@ -21,6 +21,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "local-discovery.js",
+      "local-transfer-server.js",
       "renderer/**/*"
     ],
     "mac": {
