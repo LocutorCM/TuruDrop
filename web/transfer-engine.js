@@ -15,14 +15,15 @@
     if (transport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
       const payload = { ...data, _replyPort: localTransport.ownPort, _fromId: localIdentity || ownId || 'TuruDrop local' };
-      localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
+      const task = localSendQueue.catch(() => {}).then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
-      })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); })
-        .catch(error => emit("error", { message: "No se pudo enviar señal local: " + error.message }));
-      return;
+      })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); });
+      localSendQueue = task.catch(() => {});
+      return task;
     }
     if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No hay conexión con el servicio de señalización");
     socket.send(JSON.stringify(data));
+    return Promise.resolve();
   };
   function connect(id) {
     activeTransport = 'internet';
@@ -134,7 +135,7 @@
     const p = setupPeer(remoteId, true);
     const offer = await p.createOffer();
     await p.setLocalDescription(offer);
-    sendSignal({ type: "offer", to: remoteId, sdp: p.localDescription });
+    await sendSignal({ type: "offer", to: remoteId, sdp: p.localDescription });
     await new Promise((resolve, reject) => {
       if (p.connectionState === "connected") return resolve();
       const timer = setTimeout(() => reject(new Error("No se pudo establecer el canal cifrado Wi-Fi")), 30000);
@@ -153,7 +154,7 @@
     peerTransport = activeTransport;
     peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const currentPeer = peer;
-    currentPeer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to, candidate: e.candidate }); };
+    currentPeer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to, candidate: e.candidate }).catch(error => emit("error", { message: error.message })); };
     currentPeer.onconnectionstatechange = () => emit("connection", { state: currentPeer.connectionState });
     currentPeer.ondatachannel = e => attachChannel(e.channel);
     if (initiator) attachChannel(currentPeer.createDataChannel("turudrop-files", { ordered: true }));
@@ -193,7 +194,7 @@
     const p = setupPeer(to, true);
     const offer = await p.createOffer();
     await p.setLocalDescription(offer);
-    sendSignal({ type: "offer", to, sdp: p.localDescription });
+    await sendSignal({ type: "offer", to, sdp: p.localDescription });
     await new Promise((resolve, reject) => {
       if (p.connectionState === "connected") return resolve();
       const timer = setTimeout(() => reject(new Error("No se pudo establecer la conexión directa")), 25000);
@@ -225,10 +226,10 @@
     const answer = await p.createAnswer();
     await p.setLocalDescription(answer);
     await computeVerificationCode();
-    sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
+    await sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
   }
   function receiveRequest(msg) {
-    incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
+    incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId }).catch(error => emit("error", { message: error.message }));
     emit("incoming", { ...msg, verificationCode });
   }
   async function waitForAccept(timeoutMs = 120000) {
@@ -245,7 +246,7 @@
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
     const accepted = waitForAccept();
-    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    await sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
     await accepted;
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
