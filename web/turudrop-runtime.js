@@ -7,6 +7,16 @@
   const validId=id=>/^[A-Z0-9][A-Z0-9-]{1,28}[A-Z0-9]$/.test(id);
   const normalize=v=>String(v||"").trim().toUpperCase().replace(/[‐‑‒–—−]/g,"-").replace(/\s+/g,"");
   function status(id,value){const el=$(id);if(el)el.textContent=value;}
+  const CONTACTS_KEY = "turudropRecentContactsV1";
+  function readContacts(){try{const v=JSON.parse(localStorage.getItem(CONTACTS_KEY)||"[]");return Array.isArray(v)?v:[];}catch{return [];}}
+  function drawContacts(){const host=$("recentContactsList");if(!host)return;host.replaceChildren();const list=readContacts();if(!list.length){const p=document.createElement("p");p.className="muted";p.textContent="Todavía no tienes contactos recientes.";host.append(p);return;}for(const item of list){const row=document.createElement("div");row.className="item";const pick=document.createElement("button");pick.type="button";pick.className="btn secondary";pick.textContent=item.name||item.id;pick.addEventListener("click",()=>{const f=$("remoteId");if(f)f.value=item.id;status("idStatus","Destinatario seleccionado: "+(item.name||item.id));status("sendStatus","Contacto seleccionado. Elige los archivos para enviarlos.");});const rename=document.createElement("button");rename.type="button";rename.className="btn secondary";rename.textContent="Renombrar";rename.addEventListener("click",()=>{const n=prompt("Nombre para este contacto:",item.name||item.id);if(n&&n.trim()){localStorage.setItem(CONTACTS_KEY,JSON.stringify(readContacts().map(x=>x.id===item.id?{...x,name:n.trim()}:x)));drawContacts();}});const del=document.createElement("button");del.type="button";del.className="btn";del.textContent="Eliminar";del.addEventListener("click",()=>{localStorage.setItem(CONTACTS_KEY,JSON.stringify(readContacts().filter(x=>x.id!==item.id)));drawContacts();});row.append(pick,rename,del);host.append(row);}}
+  function addRecentContact(id){if(!id)return;id=String(id).trim().toUpperCase();if(!id)return;const list=readContacts(),old=list.find(x=>x.id===id);localStorage.setItem(CONTACTS_KEY,JSON.stringify([{id,name:old?.name||id,lastUsed:Date.now()},...list.filter(x=>x.id!==id)].slice(0,50)));drawContacts();}
+  function installRecentContacts(){const f=$("remoteId");if(!f||$("recentContactsCard"))return;const card=document.createElement("div");card.id="recentContactsCard";card.className="card";const h=document.createElement("h3");h.textContent="Contactos recientes";const hint=document.createElement("p");hint.className="muted";hint.textContent="Selecciona un contacto para reutilizarlo. Puedes cambiar su nombre o eliminarlo.";const list=document.createElement("div");list.id="recentContactsList";list.className="list";card.append(h,hint,list);(f.closest(".card")||f.parentElement).insertAdjacentElement("afterend",card);drawContacts();}
+  let cancelButton=null;
+  function showCancelButton(show){if(cancelButton){cancelButton.hidden=!show;cancelButton.style.display=show?"block":"none";}}
+  function installCancelButton(){const p=$("progress")||$("prog");if(!p||cancelButton)return;cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="btn secondary";cancelButton.textContent="Cancelar transferencia";cancelButton.hidden=true;cancelButton.style.display="none";cancelButton.addEventListener("click",()=>{const ok=engine.cancelTransfer();showCancelButton(false);status("sendStatus",ok?"Cancelando transferencia…":"No hay una transferencia activa.");});p.insertAdjacentElement("afterend",cancelButton);}
+  function installTransferExtras(){installRecentContacts();installCancelButton();}
+
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function render(){ $("receivedList").innerHTML=received.length?received.map(x=>'<div class="item"><b>'+escapeHtml(x.name)+'</b><br><span class="muted">'+escapeHtml(x.detail)+'</span></div>').join(""):"Todavía no recibes archivos."; $("historyList").innerHTML=history.length?history.map(x=>'<div class="item"><b>'+escapeHtml(x.title)+'</b><br><span class="muted">'+escapeHtml(x.detail)+'</span></div>').join(""):"Sin actividad todavía."; }
   function addHistory(title,detail){history.unshift({title,detail});render();}
@@ -57,6 +67,7 @@
     if(!await register()){status("sendStatus","No se pudo registrar tu ID. Comprueba tu conexión y vuelve a intentarlo.");return;}
     try{
       await engine.connectTo(target);
+      installTransferExtras();
       status("sendStatus","Conectado con "+target+". Iniciando envío…");
       for(const file of files){
         if(file.size>MAX){status("sendStatus",file.name+" supera el límite de 10 GB.");continue;}
@@ -65,6 +76,7 @@
           status("sendStatus","Esperando aceptación de "+target+": "+file.name);
           await engine.sendFile(file,target,fraction=>{const pct=Math.round(fraction*100);$("bar").style.width=pct+"%";status("sendStatus","Enviando "+file.name+" · "+pct+"%");});
           status("sendStatus","Transferencia completada: "+file.name);
+          addRecentContact(target);showCancelButton(false);
           addHistory(file.name,"Enviado a "+target);
         }catch(error){status("sendStatus",error.message);break;}
       }
@@ -77,7 +89,9 @@
   $("shareBtn").addEventListener("click",async()=>{const data={title:"TuruDrop",text:"Envíame archivos por TuruDrop. Mi ID es "+ownId};try{if(navigator.share)await navigator.share(data);else window.prompt("Comparte tu ID",data.text);}catch{}});
   $("acceptBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(true);addHistory("Solicitud aceptada",incoming.name);incoming=null;$("modal").classList.remove("show");status("sendStatus","Recibiendo archivo…");});
   $("rejectBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(false);addHistory("Transferencia rechazada",incoming.name);incoming=null;$("modal").classList.remove("show");});
-  engine.on("incoming",request=>{incoming=request;$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
+  engine.on("receive-start",()=>showCancelButton(true));engine.on("receive-progress",()=>showCancelButton(true));engine.on("received",()=>showCancelButton(false));engine.on("transfer-cancelled",()=>showCancelButton(false));
+  engine.on("incoming-cancelled",()=>{$("modal").classList.remove("show");incoming=null;showCancelButton(false);status("sendStatus","El remitente canceló la solicitud.");});engine.on("cancel",()=>{showCancelButton(false);status("sendStatus","La otra persona canceló la transferencia.");});
+  engine.on("incoming",request=>{incoming=request;installTransferExtras();$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
   async function saveOnDevice(file,fileHandle,fileId){
     try{
       if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -106,6 +120,7 @@
   engine.on("error",error=>status("sendStatus",error.message||"Error de transferencia."));
   engine.on("connection",state=>{if(state.state==="failed")status("sendStatus","No se pudo establecer conexión directa. Puede requerirse TURN.");});
   if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+  installTransferExtras();
   register();
   window.addEventListener("online",()=>{if(!connected)register();});
   window.addEventListener("offline",()=>{connected=false;status("connectionStatus","● Sin Internet · Esperando conexión…");});
