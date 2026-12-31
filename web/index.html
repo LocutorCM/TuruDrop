@@ -10,13 +10,13 @@ main{width:min(520px,100%);margin:auto;padding:25px 20px 120px}.brand{text-align
 </style></head><body><main>
 <header class="brand"><img src="/icons/turudrop.svg" alt="TuruDrop"><h1>TuruDrop</h1><div class="sub">ENVIAR · RECIBIR · COMPARTIR</div></header>
 <section class="view active" id="v-send">
-<div class="card"><h2>Enviar archivos</h2><p class="muted">Escribe el TuruDrop ID del dispositivo que recibirá tus archivos. Después elige documentos, archivos o fotos de tu iPhone.</p>
+<div class="card"><h2>Enviar archivos</h2><p class="muted">Escribe el ID del dispositivo que recibirá tus archivos. Después elige documentos, archivos o fotos de tu iPhone.</p>
 <input class="field" id="remoteId" placeholder="TURU-XXXX-XXXX" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false">
 <label class="btn file-action" id="filesLabel">Elegir archivos<input type="file" id="file" multiple></label>
 <label class="btn secondary file-action" id="photosLabel">Elegir fotos y videos<input type="file" id="photos" accept="image/*,video/*" multiple></label>
 <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div><p class="status" id="sendStatus"></p>
 <p class="hint">El selector se abrirá primero. Después TuruDrop conectará con el ID y solicitará al destinatario que acepte cada transferencia.</p></div>
-<div class="card"><h2>Tu dispositivo</h2><div class="myid" id="myId">Generando ID…</div><button class="btn" id="copyBtn">Copiar mi ID</button><button class="btn secondary" id="shareBtn">Compartir mi ID</button><p class="status" id="connectionStatus">Conectando con TuruDrop…</p><p class="hint">Mantén TuruDrop abierto para recibir archivos. El destinatario debe estar conectado.</p></div>
+<div class="card"><h2>Tu dispositivo</h2><div class="myid" id="myId">Generando ID…</div><button class="btn" id="copyBtn">Copiar mi ID</button><button class="btn secondary" id="shareBtn">Compartir mi ID</button><input class="field" id="customId" maxlength="30" placeholder="Tu ID personalizado" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn secondary" id="saveIdBtn">Guardar mi ID personalizado</button><p class="status" id="customIdStatus"></p><p class="status" id="connectionStatus">Conectando con TuruDrop…</p><p class="hint">Mantén TuruDrop abierto para recibir archivos. El destinatario debe estar conectado.</p></div>
 </section>
 <section class="view" id="v-received"><div class="card"><h2>Archivos recibidos</h2><div id="receivedList" class="muted">Todavía no recibes archivos.</div><p class="hint">En iPhone, Safari puede mostrar el archivo descargado para que elijas Guardar en Archivos o compartirlo.</p></div></section>
 <section class="view" id="v-history"><div class="card"><h2>Actividad</h2><div id="historyList" class="muted">Sin actividad todavía.</div></div></section>
