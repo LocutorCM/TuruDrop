@@ -5,5 +5,8 @@ contextBridge.exposeInMainWorld("TuruDropNative", {
   openPath: filePath => ipcRenderer.invoke("turudrop:open-path", filePath),
   beginReceive: name => ipcRenderer.invoke("turudrop:receive-begin", name),
   appendReceive: (token, bytes) => ipcRenderer.invoke("turudrop:receive-append", token, bytes),
-  finishReceive: token => ipcRenderer.invoke("turudrop:receive-finish", token)
+  finishReceive: token => ipcRenderer.invoke("turudrop:receive-finish", token),
+  startLocalDiscovery: () => ipcRenderer.invoke("turudrop:local-discovery-start"),
+  stopLocalDiscovery: () => ipcRenderer.invoke("turudrop:local-discovery-stop"),
+  onLocalDevice: callback => { const fn = (_event, data) => callback(data); ipcRenderer.on("turudrop:local-device", fn); return () => ipcRenderer.removeListener("turudrop:local-device", fn); }
 });
