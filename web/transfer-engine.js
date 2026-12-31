@@ -129,11 +129,21 @@
       let msg; try { msg = JSON.parse(data); } catch { return; }
       if (msg.kind === "file-start") {
         if (msg.size > MAX_FILE_SIZE) return emit("error", { message: "Archivo superior a 2 GB rechazado" });
-        receiving = { ...msg, chunks: [], size: 0 };
+        receiving = { ...msg, chunks: [], size: 0, sink: null };
+        if (window.TuruDropNative?.beginReceive) {
+          try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
+          catch (error) { emit("error", { message: "No se pudo crear el archivo de destino: " + error.message }); receiving = null; return; }
+        }
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
-        const blob = new Blob(receiving.chunks, { type: receiving.mime });
-        emit("received", { ...receiving, blob });
+        const completed = receiving;
+        if (completed.sink && window.TuruDropNative?.finishReceive) {
+          const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
+          emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
+        } else {
+          const blob = new Blob(completed.chunks, { type: completed.mime });
+          emit("received", { ...completed, blob });
+        }
         receiving = null;
       }
       return;
@@ -146,9 +156,13 @@
     const chunk = data.slice(36);
     const actual = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
     if (expected.some((v, i) => v !== actual[i])) return emit("error", { message: "Falló la verificación de integridad de un bloque" });
-    receiving.chunks.push(chunk);
+    if (receiving.sink && window.TuruDropNative?.appendReceive) {
+      await window.TuruDropNative.appendReceive(receiving.sink, chunk);
+    } else {
+      receiving.chunks.push(chunk);
+    }
     receiving.size += chunk.byteLength;
-    emit("receive-progress", { received: receiving.size, total: receiving.size });
+    emit("receive-progress", { received: receiving.size, total: receiving.size, fileSize: receiving.size });
   }
   function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
   function close() { try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
