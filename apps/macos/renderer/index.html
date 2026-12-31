@@ -62,7 +62,7 @@ input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid rgb
 <section class="view" id="v-id"><h2>Mi TuruDrop ID</h2><p class="muted">Compártelo para que te manden archivos por internet a esta Mac.</p>
 <div class="card"><div class="muted" style="text-align:center">💻 Mac de Emanuel</div><div class="myid" id="myId"></div><p class="status" style="text-align:center">● En línea por internet</p>
 <button class="btn full" onclick="copyId()">Copiar mi ID</button><button class="btn btn2 full" onclick="shareId()">Compartir mi ID</button><button class="btn btn2 full" onclick="newId()">Crear un ID nuevo</button><p class="muted" style="text-align:center">Si creas uno nuevo, el anterior deja de funcionar.</p></div>
-<div class="card"><b>También puedes crear tu ID</b><input type="text" id="customId" placeholder="TURU-EMANUEL-MAC" maxlength="14"><button class="btn full" onclick="custom()">Usar este ID</button><p class="status" id="customStatus"></p></div>
+<div class="card"><b>También puedes crear tu ID</b><input type="text" id="customId" placeholder="TURU-EMANUEL-MAC" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn full" onclick="custom()">Usar este ID</button><p class="status" id="customStatus"></p></div>
 <button class="btn btn2 full" onclick="simulate()">Simular que alguien me manda por mi ID</button></section>
 <section class="view" id="v-recibir"><h2>Recibidos</h2><p class="muted">Por WiFi local y por TuruDrop ID.</p><div class="list" id="received"></div></section>
 <section class="view" id="v-historial"><h2>Historial</h2><div class="list" id="history"></div><button class="btn btn2 full" onclick="history=[];render()">Borrar historial</button></section>
