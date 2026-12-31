@@ -14,7 +14,7 @@
   const sendSignal = (data, transport = peerTransport) => {
     if (transport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
-      const payload = { ...data, _replyPort: localTransport.ownPort };
+      const payload = { ...data, _replyPort: localTransport.ownPort, _fromId: ownId || 'TuruDrop local' };
       localSendQueue = localSendQueue.then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
       })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); })
@@ -87,12 +87,14 @@
     }
   }
   function listenNearby(ownPort) {
+    ownId = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
     localTransport = { ownPort: Number(ownPort), remoteHost: null, remotePort: null };
     if (localPollTimer) clearTimeout(localPollTimer);
     pollLocalSignals();
   }
   async function connectNearby(device, ownPort) {
     activeTransport = 'local';
+    ownId = Number(ownPort) === 47832 ? 'TuruDrop-Android' : 'TuruDrop-Mac';
     if (!device || !device.host || !device.port) throw new Error("Dispositivo Wi-Fi inválido");
     if (peer) { try { channel?.close(); peer.close(); } catch {} }
     pendingIce = [];
