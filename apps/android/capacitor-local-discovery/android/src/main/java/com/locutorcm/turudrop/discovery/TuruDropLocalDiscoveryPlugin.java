@@ -53,17 +53,17 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
         nsd = (NsdManager) getContext().getSystemService(Context.NSD_SERVICE);
     }
 
-    private boolean hasPermission(String permission) { return Build.VERSION.SDK_INT < 23 || getContext().checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+    private boolean hasAndroidPermission(String permission) { return Build.VERSION.SDK_INT < 23 || getContext().checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
     private void withBlePermissions(PluginCall call, boolean scanning) {
         if (Build.VERSION.SDK_INT >= 31) {
             String[] needed = scanning ? new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT } : new String[] { Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT };
-            boolean missing = false; for (String permission : needed) if (!hasPermission(permission)) missing = true;
+            boolean missing = false; for (String permission : needed) if (!hasAndroidPermission(permission)) missing = true;
             if (missing) { requestPermissionForAliases(scanning ? new String[] {"bleScan", "bleConnect"} : new String[] {"bleAdvertise", "bleConnect"}, call, scanning ? "bleScanPermissionCallback" : "bleAdvertisePermissionCallback"); return; }
-        } else if (Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { requestPermissionForAlias("bleLocation", call, scanning ? "bleScanPermissionCallback" : "bleAdvertisePermissionCallback"); return; }
+        } else if (Build.VERSION.SDK_INT >= 23 && !hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { requestPermissionForAlias("bleLocation", call, scanning ? "bleScanPermissionCallback" : "bleAdvertisePermissionCallback"); return; }
         if (scanning) startBleScan(call); else startBleAdvertise(call);
     }
-    @PermissionCallback private void bleScanPermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasPermission(Manifest.permission.BLUETOOTH_SCAN) || !hasPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para buscar dispositivos cercanos."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para detectar Bluetooth."); return; } startBleScan(call); }
-    @PermissionCallback private void bleAdvertisePermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE) || !hasPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para anunciar este dispositivo."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para anunciar Bluetooth."); return; } startBleAdvertise(call); }
+    @PermissionCallback private void bleScanPermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasAndroidPermission(Manifest.permission.BLUETOOTH_SCAN) || !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para buscar dispositivos cercanos."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para detectar Bluetooth."); return; } startBleScan(call); }
+    @PermissionCallback private void bleAdvertisePermissionCallback(PluginCall call) { if (Build.VERSION.SDK_INT >= 31 && (!hasAndroidPermission(Manifest.permission.BLUETOOTH_ADVERTISE) || !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT))) { call.reject("Permite Bluetooth para anunciar este dispositivo."); return; } if (Build.VERSION.SDK_INT < 31 && Build.VERSION.SDK_INT >= 23 && !hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) { call.reject("Permite el acceso necesario para anunciar Bluetooth."); return; } startBleAdvertise(call); }
     @PluginMethod public void startBluetoothDiscovery(PluginCall call) { withBlePermissions(call, true); }
     @PluginMethod public void startBluetoothAdvertising(PluginCall call) { withBlePermissions(call, false); }
     @PluginMethod public void stopBluetoothDiscovery(PluginCall call) { stopBleScan(); call.resolve(); }
