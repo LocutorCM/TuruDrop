@@ -1,0 +1,13 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const root = path.resolve(__dirname, "..");
+const source = path.join(root, "ble", "TuruDropBLE.swift");
+const outputDir = path.join(root, "resources");
+const output = path.join(outputDir, "turudrop-ble-helper");
+fs.mkdirSync(outputDir, { recursive: true });
+const result = spawnSync("swiftc", ["-O", source, "-framework", "Foundation", "-framework", "CoreBluetooth", "-o", output], { stdio: "inherit" });
+if (result.error) throw result.error;
+if (result.status !== 0) process.exit(result.status || 1);
+fs.chmodSync(output, 0o755);
+console.log("Built native BLE helper:", output);
