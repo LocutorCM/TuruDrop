@@ -8,6 +8,8 @@ const HEARTBEAT_MS = 30_000;
 const ID_PATTERN = /^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/;
 const TURN_URLS = String(process.env.TURN_URLS || "").split(",").map(value => value.trim()).filter(Boolean);
 const TURN_SHARED_SECRET = process.env.TURN_SHARED_SECRET || "";
+const TURN_USERNAME = process.env.TURN_USERNAME || "";
+const TURN_CREDENTIAL = process.env.TURN_CREDENTIAL || "";
 const peers = new Map();
 
 function json(res, status, body) {
@@ -31,6 +33,8 @@ const http = createServer((req, res) => {
       const username = `${Math.floor(Date.now() / 1000) + 3600}:turudrop`;
       const credential = createHmac("sha1", TURN_SHARED_SECRET).update(username).digest("base64");
       iceServers.push({ urls: TURN_URLS, username, credential });
+    } else if (TURN_URLS.length && TURN_USERNAME && TURN_CREDENTIAL) {
+      iceServers.push({ urls: TURN_URLS, username: TURN_USERNAME, credential: TURN_CREDENTIAL });
     }
     return json(res, 200, { ok: true, iceServers, turnConfigured: iceServers.length > 1, expiresIn: 3600 });
   }
@@ -42,7 +46,7 @@ const http = createServer((req, res) => {
       onlineDevices: peers.size,
       fileStorage: false,
       maxSignalBytes: MAX_SIGNAL_BYTES,
-      turnConfigured: TURN_URLS.length > 0 && !!TURN_SHARED_SECRET
+      turnConfigured: TURN_URLS.length > 0 && (!!TURN_SHARED_SECRET || (!!TURN_USERNAME && !!TURN_CREDENTIAL))
     });
   }
   json(res, 404, { ok: false, error: "Not found" });
