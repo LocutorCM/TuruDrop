@@ -5,6 +5,7 @@ import { createHmac } from "node:crypto";
 const PORT = Number(process.env.PORT || 8787);
 const MAX_SIGNAL_BYTES = 64 * 1024;
 const HEARTBEAT_MS = 30_000;
+// Signaling validates file metadata up to 10 GiB; file bytes stay device-to-device.
 // Device IDs are user-defined; the TURU- prefix is optional.
 const ID_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,28}[A-Z0-9]$/;
 const TURN_URLS = String(process.env.TURN_URLS || "").split(",").map(value => value.trim()).filter(Boolean);
