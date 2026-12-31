@@ -14,11 +14,15 @@
     try { history.unshift({ icon, title, detail }); if (typeof render === "function") render(); } catch {}
   }
   function saveReceived(item) {
-    const url = URL.createObjectURL(item.blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = item.name || "archivo";
-    a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (item.savedPath) {
+      status("sendStatus", "Archivo guardado: " + item.savedPath);
+    } else if (item.blob) {
+      const url = URL.createObjectURL(item.blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = item.name || "archivo";
+      a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
     try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     addHistory("⬇️", item.name, "Recibido por TuruDrop ID");
   }
