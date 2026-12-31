@@ -1,0 +1,9 @@
+node_modules/
+**/node_modules/
+apps/android/android/
+apps/android/ios/
+apps/macos/dist/
+apps/macos/out/
+.DS_Store
+*.log
+.env
