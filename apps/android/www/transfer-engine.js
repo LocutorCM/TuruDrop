@@ -15,7 +15,9 @@
     if (transport === 'local' && localTransport) {
       if (!localTransport.remoteHost || !localTransport.remotePort) throw new Error("El dispositivo local todavía no está identificado");
       const payload = { ...data, _replyPort: localTransport.ownPort, _fromId: localIdentity || ownId || 'TuruDrop local' };
-      const task = localSendQueue.catch(() => {}).then(() => fetch("http://" + localTransport.remoteHost + ":" + localTransport.remotePort + "/signal", {
+      const rawHost = String(localTransport.remoteHost).replace(/^\\[|\\]$/g, "");
+      const host = rawHost.includes(":") ? "[" + rawHost.replace(/%/g, "%25") + "]" : rawHost;
+      const task = localSendQueue.catch(() => {}).then(() => fetch("http://" + host + ":" + localTransport.remotePort + "/signal", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
       })).then(response => { if (!response.ok) throw new Error("Señal local rechazada: HTTP " + response.status); });
       localSendQueue = task.catch(() => {});
@@ -246,7 +248,13 @@
     const transferId = crypto.randomUUID();
     pendingTransferId = transferId;
     const accepted = waitForAccept();
-    await sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    try {
+      await sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    } catch (error) {
+      if (pendingResolve) { pendingResolve = null; pendingTransferId = null; }
+      accepted.catch(() => {});
+      throw error;
+    }
     await accepted;
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
