@@ -1,0 +1,156 @@
+/* TuruDrop direct transfer engine. Signaling carries metadata only; file bytes travel over a DTLS-encrypted WebRTC data channel. */
+(() => {
+  const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024;
+  const CHUNK_SIZE = 48 * 1024;
+  const SIGNAL_URL = window.TURUDROP_SIGNAL_URL || "";
+  const STUN = [{ urls: "stun:stun.l.google.com:19302" }];
+  let socket, ownId, peer, channel, remoteId, pendingResolve, incomingResolve;
+  const listeners = new Map();
+  const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
+  const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
+  const sendSignal = data => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error("No hay conexión con el servicio de señalización");
+    socket.send(JSON.stringify(data));
+  };
+  function connect(id) {
+    ownId = String(id).toUpperCase();
+    if (!SIGNAL_URL) throw new Error("Falta configurar TURUDROP_SIGNAL_URL (WSS) para TuruDrop ID.");
+    return new Promise((resolve, reject) => {
+      socket = new WebSocket(SIGNAL_URL);
+      const timeout = setTimeout(() => reject(new Error("Tiempo agotado conectando con señalización")), 12000);
+      socket.onopen = () => sendSignal({ type: "register", id: ownId });
+      socket.onmessage = async event => {
+        let msg; try { msg = JSON.parse(event.data); } catch { return; }
+        if (msg.type === "registered") {
+          clearTimeout(timeout);
+          if (!msg.ok) return reject(new Error(msg.error || "No se pudo registrar el ID"));
+          resolve(msg);
+          emit("online", { id: ownId });
+        } else if (msg.type === "lookup") emit("lookup", msg);
+        else if (msg.type === "offer") await receiveOffer(msg);
+        else if (msg.type === "answer") { if (peer) await peer.setRemoteDescription(msg.sdp); }
+        else if (msg.type === "ice") { if (peer && msg.candidate) try { await peer.addIceCandidate(msg.candidate); } catch {} }
+        else if (msg.type === "transfer-request") receiveRequest(msg);
+        else if (msg.type === "transfer-response") { if (pendingResolve) { pendingResolve(msg); pendingResolve = null; } }
+        else if (msg.type === "delivery") emit("delivery", msg);
+        else if (msg.type === "cancel") emit("cancel", msg);
+        else if (msg.type === "error") emit("error", msg);
+      };
+      socket.onerror = () => { clearTimeout(timeout); reject(new Error("No se pudo conectar al servidor de señalización")); };
+      socket.onclose = () => emit("offline", {});
+    });
+  }
+  function setupPeer(to, initiator) {
+    remoteId = to;
+    peer = new RTCPeerConnection({ iceServers: STUN });
+    peer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to: remoteId, candidate: e.candidate }); };
+    peer.onconnectionstatechange = () => emit("connection", { state: peer.connectionState });
+    peer.ondatachannel = e => attachChannel(e.channel);
+    if (initiator) attachChannel(peer.createDataChannel("turudrop-files", { ordered: true }));
+    return peer;
+  }
+  function attachChannel(ch) {
+    channel = ch;
+    channel.binaryType = "arraybuffer";
+    channel.onopen = () => emit("channel-open", {});
+    channel.onclose = () => emit("channel-close", {});
+    channel.onerror = () => emit("error", { message: "Error en el canal de transferencia" });
+    channel.onmessage = e => handleData(e.data);
+  }
+  async function lookup(id) {
+    const to = String(id).toUpperCase();
+    return new Promise(resolve => {
+      const stop = on("lookup", result => { if (result.to === to) { stop(); resolve(result.online); } });
+      sendSignal({ type: "lookup", to });
+      setTimeout(() => { stop(); resolve(false); }, 7000);
+    });
+  }
+  async function connectTo(id) {
+    const to = String(id).toUpperCase();
+    if (to === ownId) throw new Error("No puedes enviarte archivos a ti mismo");
+    if (!(await lookup(to))) throw new Error("Ese TuruDrop ID no está conectado. El destinatario debe abrir TuruDrop.");
+    const p = setupPeer(to, true);
+    const offer = await p.createOffer();
+    await p.setLocalDescription(offer);
+    sendSignal({ type: "offer", to, sdp: p.localDescription });
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("No se pudo establecer la conexión directa")), 25000);
+      const stop = on("connection", s => {
+        if (s.state === "connected") { clearTimeout(timer); stop(); resolve(); }
+        if (["failed", "closed"].includes(s.state)) { clearTimeout(timer); stop(); reject(new Error("La conexión directa falló; puede requerirse TURN.")); }
+      });
+    });
+    return true;
+  }
+  async function receiveOffer(msg) {
+    remoteId = msg.from;
+    const p = setupPeer(msg.from, false);
+    await p.setRemoteDescription(msg.sdp);
+    const answer = await p.createAnswer();
+    await p.setLocalDescription(answer);
+    sendSignal({ type: "answer", to: msg.from, sdp: p.localDescription });
+  }
+  function receiveRequest(msg) {
+    emit("incoming", msg);
+    incomingResolve = accepted => sendSignal({ type: "transfer-response", to: msg.from, accepted, transferId: msg.transferId });
+  }
+  async function waitForAccept(timeoutMs = 120000) {
+    return new Promise((resolve, reject) => {
+      pendingResolve = result => result.accepted ? resolve(true) : reject(new Error("El destinatario rechazó la transferencia"));
+      setTimeout(() => { if (pendingResolve) { pendingResolve = null; reject(new Error("El destinatario no respondió")); } }, timeoutMs);
+    });
+  }
+  async function sendFile(file, to, progress = () => {}) {
+    if (file.size > MAX_FILE_SIZE) throw new Error("El archivo supera el máximo de 2 GB");
+    if (!channel || channel.readyState !== "open") throw new Error("No hay conexión directa abierta");
+    const transferId = crypto.randomUUID();
+    sendSignal({ type: "transfer-request", to, transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    await waitForAccept();
+    const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
+    channel.send(JSON.stringify(header));
+    let offset = 0;
+    while (offset < file.size) {
+      while (channel.bufferedAmount > 1024 * 1024) await new Promise(r => setTimeout(r, 30));
+      const chunk = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", chunk);
+      const packet = new Uint8Array(4 + 32 + chunk.byteLength);
+      new DataView(packet.buffer).setUint32(0, chunk.byteLength);
+      packet.set(new Uint8Array(digest), 4);
+      packet.set(new Uint8Array(chunk), 36);
+      channel.send(packet);
+      offset += chunk.byteLength;
+      progress(offset / file.size);
+    }
+    channel.send(JSON.stringify({ kind: "file-end", transferId }));
+  }
+  let receiving = null;
+  async function handleData(data) {
+    if (typeof data === "string") {
+      let msg; try { msg = JSON.parse(data); } catch { return; }
+      if (msg.kind === "file-start") {
+        if (msg.size > MAX_FILE_SIZE) return emit("error", { message: "Archivo superior a 2 GB rechazado" });
+        receiving = { ...msg, chunks: [], size: 0 };
+        emit("receive-start", msg);
+      } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
+        const blob = new Blob(receiving.chunks, { type: receiving.mime });
+        emit("received", { ...receiving, blob });
+        receiving = null;
+      }
+      return;
+    }
+    if (!receiving || !(data instanceof ArrayBuffer) || data.byteLength < 36) return;
+    const view = new DataView(data);
+    const size = view.getUint32(0);
+    if (size !== data.byteLength - 36) return emit("error", { message: "Paquete de archivo inválido" });
+    const expected = new Uint8Array(data.slice(4, 36));
+    const chunk = data.slice(36);
+    const actual = new Uint8Array(await crypto.subtle.digest("SHA-256", chunk));
+    if (expected.some((v, i) => v !== actual[i])) return emit("error", { message: "Falló la verificación de integridad de un bloque" });
+    receiving.chunks.push(chunk);
+    receiving.size += chunk.byteLength;
+    emit("receive-progress", { received: receiving.size, total: receiving.size });
+  }
+  function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
+  function close() { try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
+  window.TuruDropEngine = { connect, lookup, connectTo, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
+})();
