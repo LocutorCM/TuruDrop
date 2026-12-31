@@ -92,12 +92,13 @@
     const file=new File([item.blob],item.name||"archivo",{type:item.mime||item.blob.type||"application/octet-stream"});
     const entry={name:file.name,detail:(item.size||file.size)+" bytes · Transferencia directa"};
     received.unshift(entry);render();
+    addHistory(entry.name,"Recibido mediante TuruDrop ID");
     const node=document.createElement("div");node.className="item";
     const name=document.createElement("b");name.textContent=file.name;
     const save=document.createElement("button");save.className="btn";save.textContent="Guardar en Archivos / Elegir ubicación";save.addEventListener("click",()=>saveOnDevice(file));
     node.append(name,document.createElement("br"),save);$("receivedList").prepend(node);
     status("sendStatus","Archivo recibido. Pulsa Guardar para elegir dónde almacenarlo.");
-    showView("received");addHistory(entry.name,"Recibido mediante TuruDrop ID");
+    showView("received");
   });
   engine.on("offline",()=>{connected=false;status("connectionStatus","● Conexión perdida · Reconectando…");scheduleReconnect();});
   engine.on("error",error=>status("sendStatus",error.message||"Error de transferencia."));
