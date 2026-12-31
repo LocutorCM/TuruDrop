@@ -78,11 +78,11 @@
   $("acceptBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(true);addHistory("Solicitud aceptada",incoming.name);incoming=null;$("modal").classList.remove("show");status("sendStatus","Recibiendo archivo…");});
   $("rejectBtn").addEventListener("click",()=>{if(!incoming)return;engine.respondIncoming(false);addHistory("Transferencia rechazada",incoming.name);incoming=null;$("modal").classList.remove("show");});
   engine.on("incoming",request=>{incoming=request;$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
-  async function saveOnDevice(file,fileHandle){
+  async function saveOnDevice(file,fileHandle,fileId){
     try{
       if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:"Guardar archivo recibido"});
-        if(fileHandle?.folder?.removeEntry) await fileHandle.folder.removeEntry(fileHandle.name).catch(()=>{});
+        if(fileHandle?.folder?.removeEntry) await fileHandle.folder.removeEntry(fileHandle.name).catch(()=>{});\n        if(fileId) await engine.cleanupReceivedFile(fileId).catch(()=>{});
         status("sendStatus","Abre la opción Guardar en Archivos para elegir la carpeta.");
         return;
       }
@@ -96,7 +96,7 @@
     addHistory(entry.name,"Recibido mediante TuruDrop ID");
     const node=document.createElement("div");node.className="item";
     const name=document.createElement("b");name.textContent=file.name;
-    const save=document.createElement("button");save.className="btn";save.textContent="Guardar en Archivos / Elegir ubicación";save.addEventListener("click",()=>saveOnDevice(file,item.fileHandle));
+    const save=document.createElement("button");save.className="btn";save.textContent="Guardar en Archivos / Elegir ubicación";save.addEventListener("click",()=>saveOnDevice(file,item.fileHandle,item.fileId));
     node.append(name,document.createElement("br"),save);$("receivedList").prepend(node);
     status("sendStatus","Archivo recibido. Pulsa Guardar para elegir dónde almacenarlo.");
     showView("received");
