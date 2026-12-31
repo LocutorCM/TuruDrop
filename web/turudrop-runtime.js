@@ -4,6 +4,7 @@
   let ownId=localStorage.getItem("turudropIdIOS")||makeId(), connected=false, registering=null, incoming=null, activeTarget="";
   let received=[], history=[], reconnectTimer=null, reconnectAttempt=0;
   function makeId(){const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",part=()=>Array.from({length:4},()=>chars[Math.floor(Math.random()*chars.length)]).join("");return "TURU-"+part()+"-"+part();}
+  const validId=id=>/^[A-Z0-9][A-Z0-9-]{1,28}[A-Z0-9]$/.test(id);
   const normalize=v=>String(v||"").trim().toUpperCase().replace(/[‐‑‒–—−]/g,"-").replace(/\s+/g,"");
   function status(id,value){const el=$(id);if(el)el.textContent=value;}
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -12,6 +13,7 @@
   function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="v-"+name));document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.view===name));}
   document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.view)));
   $("myId").textContent=ownId;localStorage.setItem("turudropIdIOS",ownId);
+  $("saveIdBtn").addEventListener("click",async()=>{const next=normalize($("customId").value);if(!validId(next)){status("customIdStatus","ID inválido. Usa de 3 a 30 caracteres: letras, números y guiones; TURU no es obligatorio.");return;}if(next===ownId){status("customIdStatus","Ese ya es tu ID actual.");return;}ownId=next;localStorage.setItem("turudropIdIOS",ownId);$("myId").textContent=ownId;connected=false;status("customIdStatus","Registrando tu nuevo ID…");const ok=await register();status("customIdStatus",ok?"Nuevo ID guardado y conectado: "+ownId:"ID guardado, pero no se pudo conectar. Se reintentará cuando haya conexión.");});
   function scheduleReconnect(){
     if(reconnectTimer || document.visibilityState!=="visible" || !navigator.onLine)return;
     const delay=Math.min(30000,1000*Math.pow(2,Math.min(reconnectAttempt++,5)));
@@ -29,9 +31,9 @@
   }
   function preparePicker(event,kind){
     const id=normalize($("remoteId").value);
-    if(!/^TURU-[A-Z0-9]{3,12}(?:-[A-Z0-9]{2,12})?$/.test(id)){
+    if(!validId(id)){
       event.preventDefault();
-      status("sendStatus","Primero escribe el TuruDrop ID del destinatario.");
+      status("sendStatus","Escribe un ID válido (3–30 caracteres: letras, números y guiones).");
       $("remoteId").focus();
       return;
     }
