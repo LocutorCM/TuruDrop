@@ -166,7 +166,7 @@
     channel = ch;
     channel.binaryType = "arraybuffer";
     channel.onopen = () => emit("channel-open", {});
-    channel.onclose = () => emit("channel-close", {});
+    channel.onclose = () => { for (const [id, pending] of pendingCompletions) { clearTimeout(pending.timer); pending.reject(new Error("Se cerró la conexión antes de confirmar el guardado.")); pendingCompletions.delete(id); } emit("channel-close", {}); };
     channel.onerror = () => emit("error", { message: "Error en el canal de transferencia" });
     channel.onmessage = e => { incomingQueue = incomingQueue.then(() => handleData(e.data)).catch(error => emit("error", { message: error.message || "Error recibiendo archivo" })); };
   }
@@ -271,18 +271,33 @@
       offset += chunk.byteLength;
       progress(offset / file.size);
     }
+    const completion = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pendingCompletions.delete(transferId); reject(new Error("El archivo salió del dispositivo, pero no se recibió confirmación de guardado. Comprueba el dispositivo receptor.")); }, 120000);
+      pendingCompletions.set(transferId, { resolve, reject, timer });
+    });
     channel.send(JSON.stringify({ kind: "file-end", transferId }));
+    await completion;
   }
   let receiving = null;
+  const pendingCompletions = new Map();
+  function settleCompletion(message) {
+    const pending = pendingCompletions.get(message.transferId);
+    if (!pending) return;
+    pendingCompletions.delete(message.transferId);
+    clearTimeout(pending.timer);
+    if (message.kind === "transfer-complete") pending.resolve(message);
+    else pending.reject(new Error(message.message || "El destinatario no pudo guardar el archivo"));
+  }
   async function handleData(data) {
     if (typeof data === "string") {
       let msg; try { msg = JSON.parse(data); } catch { return; }
+      if (msg.kind === "transfer-complete" || msg.kind === "transfer-error") { settleCompletion(msg); return; }
       if (msg.kind === "file-start") {
-        if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") return emit("error", { message: "Metadatos de archivo inválidos" });
+        if (!Number.isSafeInteger(msg.size) || msg.size < 0 || msg.size > MAX_FILE_SIZE || typeof msg.transferId !== "string") { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message: "Metadatos de archivo inválidos" })); return emit("error", { message: "Metadatos de archivo inválidos" }); }
         receiving = { ...msg, transport: activeTransport, chunks: [], expectedSize: msg.size, size: 0, sink: null };
         if (window.TuruDropNative?.beginReceive) {
           try { receiving.sink = await window.TuruDropNative.beginReceive(msg.name, msg.mime); }
-          catch (error) { emit("error", { message: "No se pudo crear el archivo de destino: " + error.message }); receiving = null; return; }
+          catch (error) { const message = "No se pudo crear el archivo de destino: " + error.message; try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: msg.transferId, message })); } catch {} emit("error", { message }); receiving = null; return; }
         }
         emit("receive-start", msg);
       } else if (msg.kind === "file-end" && receiving?.transferId === msg.transferId) {
@@ -292,12 +307,19 @@
           return;
         }
         const completed = receiving;
-        if (completed.sink && window.TuruDropNative?.finishReceive) {
-          const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
-          emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
-        } else {
-          const blob = new Blob(completed.chunks, { type: completed.mime });
-          emit("received", { ...completed, blob });
+        try {
+          if (completed.sink && window.TuruDropNative?.finishReceive) {
+            const savedPath = await window.TuruDropNative.finishReceive(completed.sink);
+            emit("received", { ...completed, chunks: undefined, sink: undefined, savedPath });
+          } else {
+            const blob = new Blob(completed.chunks, { type: completed.mime });
+            emit("received", { ...completed, blob });
+          }
+          channel?.send(JSON.stringify({ kind: "transfer-complete", transferId: completed.transferId, size: completed.size }));
+        } catch (error) {
+          const message = "No se pudo finalizar el archivo: " + error.message;
+          try { channel?.send(JSON.stringify({ kind: "transfer-error", transferId: completed.transferId, message })); } catch {}
+          emit("error", { message });
         }
         receiving = null;
       }
@@ -325,6 +347,6 @@
     emit("receive-progress", { received: receiving.size, total: receiving.expectedSize, fileSize: receiving.expectedSize });
   }
   function respondIncoming(accepted) { if (incomingResolve) { incomingResolve(accepted); incomingResolve = null; } }
-  function close() { if (localPollTimer) clearTimeout(localPollTimer); localTransport = null; localPollTimer = null; try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
+  function close() { if (localPollTimer) clearTimeout(localPollTimer); localTransport = null; localPollTimer = null; for (const [id, pending] of pendingCompletions) { clearTimeout(pending.timer); pending.reject(new Error("Transferencia cancelada.")); pendingCompletions.delete(id); } try { channel?.close(); peer?.close(); socket?.close(); } catch {} channel = peer = socket = null; }
   window.TuruDropEngine = { connect, lookup, connectTo, connectNearby, listenNearby, sendFile, respondIncoming, close, on, MAX_FILE_SIZE };
 })();
