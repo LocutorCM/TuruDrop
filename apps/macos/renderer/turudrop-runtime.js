@@ -143,9 +143,10 @@
     }
   }
 
+  engine.on("verification-code", data => status("sendStatus", "Código de verificación del dispositivo: " + data.code + " · Debe coincidir en ambos dispositivos."));
   engine.on("incoming", request => {
     incoming = request;
-    const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB";
+    const text = request.from + " quiere enviarte: " + request.name + " · " + (request.size / 1048576).toFixed(2) + " MB · Código de verificación: " + (request.verificationCode || "no disponible") + ". Compara el código en ambos dispositivos antes de aceptar.";
     if (request.transport !== "local" && $("idToggle") && !$("idToggle").checked) {
       engine.respondIncoming(false); incoming = null;
       status("sendStatus", "Solicitud rechazada: TuruDrop ID está desactivado.");
