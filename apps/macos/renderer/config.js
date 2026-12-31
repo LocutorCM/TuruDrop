@@ -1,2 +1,2 @@
-/* Set this to the deployed WSS signaling endpoint to enable TuruDrop ID. */
-window.TURUDROP_SIGNAL_URL = "";
+/* Secure WebSocket endpoint for the no-storage signaling service. */
+window.TURUDROP_SIGNAL_URL = "wss://turudrop-signaling.onrender.com";
