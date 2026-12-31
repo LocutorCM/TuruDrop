@@ -270,6 +270,10 @@
       throw error;
     }
     await accepted;
+    let resolveCompletion, rejectCompletion;
+    const completion = new Promise((resolve, reject) => { resolveCompletion = resolve; rejectCompletion = reject; });
+    completion.catch(() => {});
+    pendingCompletions.set(transferId, { resolve: resolveCompletion, reject: rejectCompletion, timer: null });
     const header = { kind: "file-start", transferId, name: file.name, size: file.size, mime: file.type || "application/octet-stream" };
     channel.send(JSON.stringify(header));
     let offset = 0;
@@ -285,10 +289,11 @@
       offset += chunk.byteLength;
       progress(offset / file.size);
     }
-    const completion = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pendingCompletions.delete(transferId); reject(new Error("El archivo salió del dispositivo, pero no se recibió confirmación de guardado. Comprueba el dispositivo receptor.")); }, 120000);
-      pendingCompletions.set(transferId, { resolve, reject, timer });
-    });
+    const pending = pendingCompletions.get(transferId);
+    pending.timer = setTimeout(() => {
+      pendingCompletions.delete(transferId);
+      pending.reject(new Error("El archivo salió del dispositivo, pero no se recibió confirmación de guardado. Comprueba el dispositivo receptor."));
+    }, 120000);
     channel.send(JSON.stringify({ kind: "file-end", transferId }));
     await completion;
   }
