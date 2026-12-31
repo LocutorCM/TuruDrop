@@ -137,18 +137,40 @@
   function addHistory(icon, title, detail) {
     try { history.unshift({ icon, title, detail }); if (typeof render === "function") render(); } catch {}
   }
+  async function saveReceivedFile(file) {
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Guardar archivo recibido" });
+        status("sendStatus", "Elige Guardar en Archivos o la ubicación disponible en Android.");
+        return;
+      }
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      status("sendStatus", "No se abrió el selector del sistema. Puedes usar Descargar.");
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a"); a.href = url; a.download = file.name || "archivo";
+    a.textContent = "Descargar " + a.download; a.className = "btn";
+    const list = $("received"); if (list) { const node = document.createElement("div"); node.className = "item"; node.append(a); list.prepend(node); }
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  }
   function saveReceived(item) {
-    if (item.savedPath) {
-      status("sendStatus", "Archivo guardado: " + item.savedPath);
-    } else if (item.blob) {
-      const url = URL.createObjectURL(item.blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = item.name || "archivo";
-      a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (item.savedPath) status("sendStatus", "Archivo guardado: " + item.savedPath);
+    else if (item.blob) {
+      const file = new File([item.blob], item.name || "archivo", { type: item.mime || item.blob.type || "application/octet-stream" });
+      const list = $("received");
+      if (list) {
+        const node = document.createElement("div"); node.className = "item";
+        const title = document.createElement("b"); title.textContent = file.name;
+        const button = document.createElement("button"); button.className = "btn"; button.textContent = "Guardar / Elegir ubicación";
+        button.addEventListener("click", () => saveReceivedFile(file));
+        node.append(title, button); list.prepend(node);
+      }
+      status("sendStatus", "Archivo recibido. Pulsa Guardar / Elegir ubicación.");
     }
     try { received.unshift({ icon: "📥", title: item.name, detail: item.size + " bytes · Transferencia directa" }); render(); } catch {}
     addHistory("⬇️", item.name, item.transport === "local" ? "Recibido por Wi-Fi local cifrado" : "Recibido por TuruDrop ID");
+    go("recibir");
   }
 
   async function register() {
