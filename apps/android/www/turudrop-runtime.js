@@ -9,6 +9,82 @@
   const MAX = 2 * 1024 * 1024 * 1024;
   const signalUrl = window.TURUDROP_SIGNAL_URL || "";
 
+  let nearby = new Map();
+  let selectedNearby = null;
+  let discoveryStarted = false;
+  function drawNearby() {
+    const device = selectedNearby;
+    const label = $("search");
+    if (label) label.textContent = nearby.size ? (nearby.size + " dispositivo(s) TuruDrop encontrados") : "Buscando dispositivos TuruDrop en la misma Wi-Fi…";
+    const card = $("deviceAndroid");
+    if (card) {
+      if (device) {
+        card.style.display = "";
+        const name = card.querySelector(".info b") || card.querySelector("b");
+        const detail = card.querySelector(".info small") || card.querySelector("small");
+        if (name) name.textContent = device.name;
+        if (detail) detail.textContent = device.host + ":" + device.port + " · Disponible";
+        card.classList.add("selected");
+      } else {
+        card.style.display = "none";
+      }
+    }
+  }
+  function addNearby(device) {
+    if (!device || !device.host || !device.port || device.host === "127.0.0.1") return;
+    const key = device.host + ":" + device.port;
+    nearby.set(key, device);
+    if (!selectedNearby) selectedNearby = device;
+    drawNearby();
+  }
+  function removeNearby(device) {
+    for (const [key, value] of nearby) if (value.name === device.name) nearby.delete(key);
+    if (selectedNearby && !nearby.has(selectedNearby.host + ":" + selectedNearby.port)) selectedNearby = nearby.values().next().value || null;
+    drawNearby();
+  }
+  async function startNearby() {
+    if (discoveryStarted) return;
+    discoveryStarted = true;
+    try {
+      if (window.TuruDropNative?.startLocalDiscovery) {
+        window.TuruDropNative.onLocalDevice(event => {
+          if (event.type === "deviceFound") addNearby(event.device);
+          else if (event.type === "deviceLost") removeNearby(event.device);
+        });
+        await window.TuruDropNative.startLocalDiscovery();
+      } else {
+        const cap = window.Capacitor;
+        const plugin = cap?.Plugins?.TuruDropLocalDiscovery;
+        if (!plugin) throw new Error("No se encontró el módulo nativo Wi-Fi. Instala la versión Android actualizada.");
+        await plugin.addListener("deviceFound", addNearby);
+        await plugin.addListener("deviceLost", removeNearby);
+        await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
+        await plugin.startDiscovery();
+      }
+      status("sendStatus", "Descubrimiento Wi-Fi activado. Los dispositivos aparecerán al encontrarse.");
+    } catch (error) {
+      discoveryStarted = false;
+      status("sendStatus", "No se pudo iniciar TuruDrop Cercano: " + error.message);
+    }
+  }
+  async function sendNearby(files) {
+    if (!selectedNearby) throw new Error("No hay otro dispositivo TuruDrop detectado en la misma Wi-Fi.");
+    for (const file of files) {
+      if (file.size > MAX) throw new Error(file.name + " supera el límite de 2 GB.");
+      status("sendStatus", "Enviando por Wi-Fi a " + selectedNearby.name + ": " + file.name);
+      const response = await fetch("http://" + selectedNearby.host + ":" + selectedNearby.port + "/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "X-TuruDrop-Name": encodeURIComponent(file.name) },
+        body: file
+      });
+      if (!response.ok) throw new Error("El dispositivo rechazó la transferencia local (HTTP " + response.status + ").");
+      const result = await response.json();
+      status("sendStatus", "Archivo enviado por Wi-Fi: " + file.name + " (" + result.size + " bytes).");
+      addHistory("📡", file.name, "Transferencia local a " + selectedNearby.name);
+    }
+  }
+
+
   function status(id, text) { const el = $(id); if (el) el.textContent = text; }
   function addHistory(icon, title, detail) {
     try { history.unshift({ icon, title, detail }); if (typeof render === "function") render(); } catch {}
@@ -80,22 +156,20 @@
   window.pick = function(mode) {
     activeMode = mode;
     if (mode === "local") {
-      status("sendStatus", "La transferencia cercana requiere el módulo de descubrimiento local; no se simulará un envío.");
-      alert("El envío local real se habilitará con el módulo nativo de descubrimiento Wi-Fi.");
+      if (!discoveryStarted) startNearby();
+      $("file")?.click();
       return;
     }
     $("file")?.click();
   };
 
   window.send = function(files) {
-    if (files && files.length) status("sendStatus", "El envío cercano sin Internet todavía requiere el módulo nativo de descubrimiento local.");
+    if (files && files.length) sendNearby(Array.from(files)).catch(error => status("sendStatus", error.message));
   };
   setTimeout(() => {
-    if ($("search")) $("search").textContent = "Descubrimiento local pendiente de activar";
-    if ($("meState")) $("meState").textContent = "TuruDrop ID requiere configurar el servicio";
-    const deviceLabel = document.querySelector("#deviceAndroid .info small");
-    if (deviceLabel) deviceLabel.textContent = "Descubrimiento local pendiente";
-  }, 1500);
+    if ($("meState")) $("meState").textContent = "TuruDrop ID y Wi-Fi local";
+    startNearby();
+  }, 500);
 
   window.sendById = async function() {
     const id = ($("remoteId")?.value || "").trim().toUpperCase().replace(/[‐‑‒–—−]/g, "-").replace(/\s+/g, "");
@@ -120,7 +194,8 @@
     if (!files.length) return;
     for (const file of files) {
       if (file.size > MAX) { status("sendStatus", file.name + " supera el límite de 2 GB."); continue; }
-      if (activeMode !== "id" || !connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
+      if (activeMode === "local") { try { await sendNearby([file]); } catch (err) { status("sendStatus", err.message); } continue; }
+      if (!connected) { status("sendStatus", "Selecciona un destinatario TuruDrop ID conectado."); continue; }
       try {
         $("prog") && ($("prog").style.display = "block");
         status("sendStatus", "Esperando aceptación de " + remoteTarget + ": " + file.name);
