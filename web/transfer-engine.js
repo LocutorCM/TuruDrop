@@ -7,7 +7,7 @@
   let socket, ownId, peer, channel, remoteId, pendingResolve, pendingTransferId, incomingResolve, verificationCode = '', localIdentity = '';
   let pendingIce = [];
   let incomingQueue = Promise.resolve();
-  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null;
+  let localTransport = null, localPollTimer = null, localPolling = false, localSendQueue = Promise.resolve(), activeTransport = 'internet', peerTransport = 'internet', registerResolve = null, registerReject = null;
   const listeners = new Map();
   const emit = (name, data) => (listeners.get(name) || []).forEach(fn => fn(data));
   const on = (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn); };
@@ -26,19 +26,41 @@
   };
   function connect(id) {
     activeTransport = 'internet';
-    ownId = String(id).toUpperCase();
+    ownId = String(id).trim().toUpperCase();
     if (!SIGNAL_URL) throw new Error("Falta configurar TURUDROP_SIGNAL_URL (WSS) para TuruDrop ID.");
+    if (socket && socket.readyState !== WebSocket.CLOSED) {
+      try { socket.close(1000, "Reconnecting"); } catch {}
+    }
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        registerResolve = null;
+        registerReject = null;
+        if (error) reject(error); else resolve(value);
+      };
       socket = new WebSocket(SIGNAL_URL);
-      registerResolve = resolve;
-      const timeout = setTimeout(() => { registerResolve = null; reject(new Error("Tiempo agotado conectando con señalización")); }, 12000);
-      socket.onopen = () => sendSignal({ type: "register", id: ownId }, "internet");
+      registerResolve = value => finish(null, value);
+      registerReject = error => finish(error);
+      const timeout = setTimeout(() => {
+        try { socket?.close(); } catch {}
+        finish(new Error("Tiempo agotado conectando con señalización; se volverá a intentar."));
+      }, 45000);
+      socket.onopen = () => {
+        try { sendSignal({ type: "register", id: ownId }, "internet"); }
+        catch (error) { finish(error); }
+      };
       socket.onmessage = event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         processSignal(msg);
       };
-      socket.onerror = () => { clearTimeout(timeout); reject(new Error("No se pudo conectar al servidor de señalización")); };
-      socket.onclose = () => emit("offline", {});
+      socket.onerror = () => finish(new Error("No se pudo conectar al servidor de señalización"));
+      socket.onclose = () => {
+        if (!settled) finish(new Error("Se cerró la conexión con el servidor de señalización"));
+        emit("offline", {});
+      };
     });
   }
   async function processSignal(msg, viaLocal = false) {
@@ -49,8 +71,14 @@
         localTransport.remotePort = Number(msg._sourcePort || 47831);
       }
       if (msg.type === "registered") {
-        if (!msg.ok) emit("error", { message: msg.error || "No se pudo registrar el ID" });
-        else { emit("online", { id: ownId }); if (registerResolve) { const done = registerResolve; registerResolve = null; done(msg); } }
+        if (!msg.ok) {
+          const error = new Error(msg.error || "No se pudo registrar el ID");
+          emit("error", { message: error.message });
+          if (registerReject) { const fail = registerReject; registerReject = null; registerResolve = null; fail(error); }
+        } else {
+          emit("online", { id: ownId });
+          if (registerResolve) { const done = registerResolve; registerResolve = null; registerReject = null; done(msg); }
+        }
       } else if (msg.type === "lookup") emit("lookup", msg);
       else if (msg.type === "offer") await receiveOffer(msg);
       else if (msg.type === "answer") {
