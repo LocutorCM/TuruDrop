@@ -101,10 +101,8 @@
         await plugin.addListener("deviceLost", removeNearby);
         await plugin.addListener("bluetoothDeviceFound", addBluetoothNearby);
         await plugin.addListener("bluetoothError", event => status("sendStatus", event.message || "Error Bluetooth"));
-        await plugin.startBluetoothAdvertising();
-        await plugin.startBluetoothDiscovery();
-        await plugin.startBluetoothAdvertising();
-        await plugin.startBluetoothDiscovery();
+        try { await plugin.startBluetoothAdvertising(); await plugin.startBluetoothDiscovery(); }
+        catch (bleError) { status("sendStatus", "Bluetooth no disponible o sin permiso; Wi-Fi seguirá activo. " + bleError.message); }
         await plugin.startAdvertising({ name: "TuruDrop-Android", port: 47832 });
         await plugin.startDiscovery();
         engine.listenNearby(47832);
