@@ -6,11 +6,12 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "node scripts/build-ble-helper.js && electron-builder --mac dmg --x64"
+    "dist": "node scripts/generate-icon.js && node scripts/build-ble-helper.js && electron-builder --mac dmg --x64"
   },
   "devDependencies": {
     "electron": "^35.1.5",
-    "electron-builder": "^26.0.12"
+    "electron-builder": "^26.0.12",
+    "sharp": "^0.33.5"
   },
   "build": {
     "appId": "com.locutorcm.turudrop",
@@ -37,7 +38,8 @@
           "_turudrop._tcp"
         ],
         "NSBluetoothAlwaysUsageDescription": "TuruDrop usa Bluetooth para detectar dispositivos cercanos que también tengan TuruDrop abierto. Las transferencias se realizan por Wi-Fi o TuruDrop ID."
-      }
+      },
+      "icon": "build/icon.icns"
     },
     "dmg": {
       "sign": false
