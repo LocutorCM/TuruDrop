@@ -84,6 +84,7 @@
           if (modal) { const heading = modal.querySelector("h2"); if (heading) heading.textContent = "Solicitud por Wi-Fi local"; modal.classList.add("show"); }
         });
         window.TuruDropNative.onBluetoothDevice?.(addBluetoothNearby);
+        window.TuruDropNative.onBluetoothError?.(event => status("sendStatus", event.message || "Error Bluetooth"));
         window.TuruDropNative.onLocalDevice(event => {
           if (event.type === "deviceFound") addNearby(event.device);
           else if (event.type === "deviceLost") removeNearby(event.device);
