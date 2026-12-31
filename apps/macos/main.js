@@ -5,6 +5,7 @@ const { randomUUID } = require("node:crypto");
 const localDiscovery = require("./local-discovery");
 const localTransferServer = require("./local-transfer-server");
 const receiveStreams = new Map();
+const localApprovals = new Map();
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -35,6 +36,7 @@ app.whenReady().then(() => {
     return result.canceled ? [] : result.filePaths;
   });
   ipcMain.handle("turudrop:open-path", async (_event, filePath) => shell.openPath(filePath));
+  ipcMain.handle("turudrop:local-respond", async (_event, id, accepted) => { const resolve = localApprovals.get(id); if (!resolve) throw new Error("La solicitud local expiró"); localApprovals.delete(id); resolve(!!accepted); return true; });
   ipcMain.handle("turudrop:local-discovery-start", async () => {
     const win = BrowserWindow.getAllWindows()[0];
     localDiscovery.startDiscovery(event => { if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-device", event); });
@@ -66,7 +68,7 @@ app.whenReady().then(() => {
     receiveStreams.delete(token);
     return entry.filePath;
   });
-  localTransferServer.start(file => { const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-file", file); }).then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
+  localTransferServer.start(file => { const win = BrowserWindow.getAllWindows()[0]; if (win && !win.isDestroyed()) win.webContents.send("turudrop:local-file", file); }, request => new Promise(resolve => { const id = randomUUID(); const win = BrowserWindow.getAllWindows()[0]; if (!win || win.isDestroyed()) return resolve(false); localApprovals.set(id, resolve); win.webContents.send("turudrop:local-request", { ...request, id }); setTimeout(() => { if (localApprovals.has(id)) { localApprovals.delete(id); resolve(false); } }, 120000); })).then(port => localDiscovery.advertise("TuruDrop-Mac", port)).catch(error => console.error("TuruDrop LAN server:", error));
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
