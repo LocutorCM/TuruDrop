@@ -32,6 +32,9 @@ jobs:
       - name: Generate native Android project
         working-directory: apps/android
         run: npx cap add android
+      - name: Generate TuruDrop launcher icon
+        working-directory: apps/android
+        run: npm run icons:generate
       - name: Sync web assets
         working-directory: apps/android
         run: npx cap sync android
