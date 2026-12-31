@@ -149,6 +149,7 @@ public class TuruDropLocalDiscoveryPlugin extends Plugin {
 
     @PluginMethod public void startAdvertising(PluginCall call) {
         String name = call.getString("name", "TuruDrop Android");
+        try { BluetoothAdapter adapter = getBluetoothAdapter(); if (adapter != null && adapter.getName() != null && !adapter.getName().trim().isEmpty()) name = adapter.getName().trim(); } catch (SecurityException ignored) {}
         Integer port = call.getInt("port");
         if (port == null || port < 1 || port > 65535) { call.reject("Puerto inválido"); return; }
         if (registration != null) { call.resolve(); return; }
