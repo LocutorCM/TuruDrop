@@ -124,7 +124,7 @@
       });
       status("sendStatus", "Transferencia local cifrada completada: " + file.name);showCancelButton(false);
       addHistory("📡", file.name, "WebRTC/DTLS · " + selectedNearby.name);
-      setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 800);
+      setTimeout(() => { showCancelButton(false); if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 800);
     }
   }
 
@@ -296,7 +296,7 @@
         status("sendStatus", "Transferencia completada: " + file.name);showCancelButton(false);
         addHistory("🌐", file.name, "Enviado por ID " + remoteTarget);
         addRecentContact(remoteTarget);
-      } catch (err) { status("sendStatus", err.message); }
+      } catch (err) { showCancelButton(false); status("sendStatus", err.message); }
     }
     setTimeout(() => { if ($("prog")) $("prog").style.display = "none"; if ($("bar")) $("bar").style.width = "0"; }, 900);
   };
