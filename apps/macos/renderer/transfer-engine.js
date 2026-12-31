@@ -37,9 +37,9 @@
           }
         }
         else if (msg.type === "ice") {
-          if (peer && msg.candidate) {
-            if (peer.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
-            else pendingIce.push(msg.candidate);
+          if (msg.candidate) {
+            if (peer?.remoteDescription) { try { await peer.addIceCandidate(msg.candidate); } catch (error) { emit("error", { message: "No se pudo aplicar candidato de red: " + error.message }); } }
+            else if (pendingIce.length < 256) pendingIce.push(msg.candidate);
           }
         }
         else if (msg.type === "transfer-request") receiveRequest(msg);
@@ -54,7 +54,6 @@
   }
   function setupPeer(to, initiator) {
     remoteId = to;
-    pendingIce = [];
     peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const currentPeer = peer;
     currentPeer.onicecandidate = e => { if (e.candidate) sendSignal({ type: "ice", to, candidate: e.candidate }); };
@@ -83,6 +82,7 @@
     const to = String(id).toUpperCase();
     if (to === ownId) throw new Error("No puedes enviarte archivos a ti mismo");
     if (!(await lookup(to))) throw new Error("Ese TuruDrop ID no está conectado. El destinatario debe abrir TuruDrop.");
+    pendingIce = [];
     const p = setupPeer(to, true);
     const offer = await p.createOffer();
     await p.setLocalDescription(offer);
