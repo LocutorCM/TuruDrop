@@ -17,8 +17,63 @@
   function installCancelButton(){const p=$("progress")||$("prog");if(!p||cancelButton)return;cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="btn secondary";cancelButton.textContent="Cancelar transferencia";cancelButton.hidden=true;cancelButton.style.display="none";cancelButton.addEventListener("click",()=>{const ok=engine.cancelTransfer();showCancelButton(false);status("sendStatus",ok?"Cancelando transferencia…":"No hay una transferencia activa.");});p.insertAdjacentElement("afterend",cancelButton);}
   function installTransferExtras(){installRecentContacts();installCancelButton();}
 
+  const RECEIVED_KEY="turudropReceivedHistoryV2";
+  function persistReceived(){try{localStorage.setItem(RECEIVED_KEY,JSON.stringify(received.map(x=>({id:x.id,name:x.name,detail:x.detail,size:x.size,mime:x.mime,storedName:x.storedName||null,receivedAt:x.receivedAt||Date.now()}))));}catch(error){status("sendStatus","No se pudo actualizar el historial local: "+error.message);}}
+  async function restoreReceived(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(RECEIVED_KEY)||"[]");
+      if(!Array.isArray(saved))return;
+      const root=navigator.storage?.getDirectory?await navigator.storage.getDirectory():null;
+      const folder=root?await root.getDirectoryHandle("TuruDrop",{create:false}).catch(()=>null):null;
+      for(const record of saved){
+        let file=null,fileHandle=null;
+        if(folder&&record.storedName){
+          try{const handle=await folder.getFileHandle(record.storedName);file=await handle.getFile();fileHandle={folder,name:record.storedName};}catch{}
+        }
+        received.push({...record,file,fileHandle});
+      }
+      render();
+    }catch{}
+  }
+  async function persistFileCopy(entry){
+    if(entry.storedName||!entry.file||!navigator.storage?.getDirectory)return;
+    try{
+      const root=await navigator.storage.getDirectory();
+      const folder=await root.getDirectoryHandle("TuruDrop",{create:true});
+      const safe=String(entry.name||"archivo").replace(/[\\/:*?"<>|]/g,"_").slice(0,140);
+      const storedName="history-"+entry.id+"-"+safe;
+      const handle=await folder.getFileHandle(storedName,{create:true});
+      const writable=await handle.createWritable();
+      await writable.write(entry.file);
+      await writable.close();
+      entry.storedName=storedName;
+      entry.fileHandle={folder,name:storedName};
+      persistReceived();
+    }catch(error){status("sendStatus","El archivo se recibió, pero iOS no permitió conservar una copia para volver a guardarlo: "+error.message);}
+  }
+  function render(){
+    const host=$("receivedList");host.replaceChildren();
+    if(!received.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Todavía no recibes archivos.";host.append(empty);}
+    for(const entry of received){
+      const node=document.createElement("div");node.className="item";
+      const name=document.createElement("b");name.textContent=entry.name;
+      const detail=document.createElement("p");detail.className="muted";detail.textContent=entry.detail+(entry.file||entry.storedName?" · Disponible para volver a guardar":" · Copia temporal no disponible");
+      const save=document.createElement("button");save.type="button";save.className="btn";save.textContent="Guardar de nuevo / Elegir ubicación";
+      save.addEventListener("click",async()=>{
+        let file=entry.file;
+        if(!file&&entry.storedName&&navigator.storage?.getDirectory){
+          try{const root=await navigator.storage.getDirectory();const folder=await root.getDirectoryHandle("TuruDrop");file=await(await folder.getFileHandle(entry.storedName)).getFile();entry.file=file;entry.fileHandle={folder,name:entry.storedName};}catch{}
+        }
+        if(!file){status("sendStatus","La copia de este archivo ya no está disponible en TuruDrop. Tendrás que recibirlo nuevamente.");return;}
+        await saveOnDevice(file,entry.fileHandle,entry.fileId);
+      });
+      const remove=document.createElement("button");remove.type="button";remove.className="btn secondary";remove.textContent="Eliminar del historial";
+      remove.addEventListener("click",()=>{received=received.filter(x=>x.id!==entry.id);persistReceived();render();addHistory("Registro eliminado",entry.name+" · El archivo guardado en Archivos no se modifica.");});
+      node.append(name,detail,save,remove);host.append(node);
+    }
+    $("historyList").innerHTML=history.length?history.map(x=>'<div class="item"><b>'+escapeHtml(x.title)+'</b><br><span class="muted">'+escapeHtml(x.detail)+'</span></div>').join(""):"Sin actividad todavía.";
+  }
   function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-  function render(){ $("receivedList").innerHTML=received.length?received.map(x=>'<div class="item"><b>'+escapeHtml(x.name)+'</b><br><span class="muted">'+escapeHtml(x.detail)+'</span></div>').join(""):"Todavía no recibes archivos."; $("historyList").innerHTML=history.length?history.map(x=>'<div class="item"><b>'+escapeHtml(x.title)+'</b><br><span class="muted">'+escapeHtml(x.detail)+'</span></div>').join(""):"Sin actividad todavía."; }
   function addHistory(title,detail){history.unshift({title,detail});render();}
   function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="v-"+name));document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.view===name));}
   document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.view)));
@@ -94,27 +149,29 @@
   engine.on("incoming-cancelled",()=>{$("modal").classList.remove("show");incoming=null;showCancelButton(false);status("sendStatus","El remitente canceló la solicitud.");});engine.on("cancel",()=>{showCancelButton(false);status("sendStatus","La otra persona canceló la transferencia.");});
   engine.on("incoming",request=>{incoming=request;installTransferExtras();$("incomingText").textContent=request.from+" quiere enviarte "+request.name+" ("+(request.size/1048576).toFixed(2)+" MB). Acepta solo si reconoces al remitente."; $("modal").classList.add("show");});
   async function saveOnDevice(file,fileHandle,fileId){
+    if(!file){status("sendStatus","El archivo ya no está disponible en la copia local de TuruDrop.");return;}
     try{
       if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
         await navigator.share({files:[file],title:"Guardar archivo recibido"});
-        if(fileHandle?.folder?.removeEntry) await fileHandle.folder.removeEntry(fileHandle.name).catch(()=>{});
-        if(fileId) await engine.cleanupReceivedFile(fileId).catch(()=>{});
-        status("sendStatus","Abre la opción Guardar en Archivos para elegir la carpeta.");
+        status("sendStatus","Menú de iOS cerrado. Si elegiste “Guardar en Archivos”, el archivo quedó en la ubicación que seleccionaste. La copia de TuruDrop se conserva para volver a guardarlo.");
         return;
       }
-    }catch(error){if(error&&error.name==="AbortError")return;status("sendStatus","No se abrió el selector del sistema. Usa Descargar para guardar el archivo.");}
-    const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name||"archivo";a.textContent="Descargar "+(file.name||"archivo");a.click();setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+    }catch(error){
+      if(error&&error.name==="AbortError"){status("sendStatus","Guardado cancelado. El archivo permanece en Recibidos.");return;}
+      status("sendStatus","No se pudo abrir el menú para compartir de iOS: "+error.message);
+      return;
+    }
+    const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name||"archivo";a.textContent="Descargar "+(file.name||"archivo");document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10*60*1000);
+    status("sendStatus","Se inició la descarga. La copia de TuruDrop permanece en Recibidos.");
   }
-  engine.on("received",item=>{
+  engine.on("received",async item=>{
     const file=item.file||new File([item.blob],item.name||"archivo",{type:item.mime||item.blob?.type||"application/octet-stream"});
-    const entry={name:file.name,detail:(item.size||file.size)+" bytes · Transferencia directa"};
-    received.unshift(entry);render();
+    const entry={id:item.transferId||crypto.randomUUID(),name:file.name,detail:(item.size||file.size)+" bytes · Transferencia directa",size:item.size||file.size,mime:item.mime||file.type,storedName:item.fileHandle?.name||null,file,fileHandle:item.fileHandle||null,fileId:item.fileId,receivedAt:Date.now()};
+    received.unshift(entry);
+    await persistFileCopy(entry);
+    persistReceived();render();
     addHistory(entry.name,"Recibido mediante TuruDrop ID");
-    const node=document.createElement("div");node.className="item";
-    const name=document.createElement("b");name.textContent=file.name;
-    const save=document.createElement("button");save.className="btn";save.textContent="Guardar en Archivos / Elegir ubicación";save.addEventListener("click",()=>saveOnDevice(file,item.fileHandle,item.fileId));
-    node.append(name,document.createElement("br"),save);$("receivedList").prepend(node);
-    status("sendStatus","Archivo recibido. Pulsa Guardar para elegir dónde almacenarlo.");
+    status("sendStatus","Archivo recibido. Pulsa Guardar para abrir las opciones de iOS y elegir la carpeta.");
     showView("received");
   });
   engine.on("offline",()=>{connected=false;status("connectionStatus","● Conexión perdida · Reconectando…");scheduleReconnect();});
@@ -122,6 +179,7 @@
   engine.on("connection",state=>{if(state.state==="failed")status("sendStatus","No se pudo establecer conexión directa. Puede requerirse TURN.");});
   if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
   installTransferExtras();
+  restoreReceived();
   register();
   window.addEventListener("online",()=>{if(!connected)register();});
   window.addEventListener("offline",()=>{connected=false;status("connectionStatus","● Sin Internet · Esperando conexión…");});
